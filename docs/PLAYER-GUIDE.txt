@@ -1,0 +1,96 @@
+CogBoxVR 0.6.0 — Gears of War 2, Gears of War 3 and Gears of War: Judgment
+Windows x64 • COGBox 0.6.9 • Direct3D 12 • OpenXR
+
+ENGLISH
+
+Install and play
+
+The adapter attaches to COGBox 0.6.9's native Direct3D 12 backend. If you normally use the standalone Xenia emulator, install COGBox for this VR package. Both the launcher and your matching Xbox 360 game data are required. The mod uses the Microsoft Visual C++ v14 x64 runtime. On a fresh Windows PC, install Microsoft's current x64 redistributable from https://aka.ms/vc14/vc_redist.x64.exe . The mod ZIP includes the OpenXR loader, and your headset software supplies the OpenXR runtime.
+
+1. Download the official COGBox 0.6.9 Windows archive and extract it to a writable folder.
+   GitHub direct download
+   https://github.com/Shagg88/COGBox/releases/download/0.6.9/COGBox-0.6.9.7z
+   Official GitLab mirror
+   https://gitlab.com/api/v4/projects/shagg88%2Fcogbox/packages/generic/cogbox/0.6.9/COGBox-0.6.9.7z
+   SHA-256 of COGBox-0.6.9.7z
+   406969262eb8dab3f341ae889074fc549a577b638244c79440fc26f5162f3a89
+2. Open CogBox.exe. Add your own Xbox 360 copy of each game you want to play. Gears 2 and Gears 3 each require their own Title Update 6. Judgment requires its own Title Update 4. You can install any one game or any combination. COGBox accepts an extracted game folder, a disc image, or a Games on Demand copy. The US disc is the reference edition for Gears 2. Close the launcher before installation.
+3. Connect the PC VR headset and select its OpenXR runtime in the headset software. The runtime and the game need the same D3D12-capable GPU.
+4. Extract this entire mod ZIP to a separate folder. Double-click Install.cmd and select the official CogBox.exe. You can also drop that executable or its folder onto Install.cmd. The installer detects each ready title and verifies its native files.
+5. Open CogBox-VR-0.6.9 beside your COGBox folder. On first use, open CogBox.exe in this new folder and finish its welcome dialogs. If it offers to prepare shaders, allow time for the first build. Start Gears 2 VR.cmd, Gears 3 VR.cmd or Judgment VR.cmd for the title you installed. Play seated with your regular gamepad or keyboard and mouse. Look forward and press F8 to recenter. Head movement changes the view. Movement and aiming still use the game's controls.
+
+Display
+
+Edit CogBoxVR.ini in the installed CogBox-VR-0.6.9 folder, save it, then restart the game. All three games share this file. Upgrading adds any missing settings and keeps your current values.
+
+[VR]
+RenderScale=1.0
+PanelDistanceMeters=1.35
+GameCameraForwardMeters=0.45
+HUDScale=0.70
+
+PanelDistanceMeters sets the distance in metres to flat menus, movies and any subtitles drawn on their panel. Choose 0.5 to 5.0. A smaller value brings the 2.4 m wide panel closer and makes its contents look larger. The previous distance was 2.0 m.
+
+GameCameraForwardMeters moves both gameplay eyes forward together along the original game camera's forward direction. Choose 0 to 1.0 metre. A larger value brings nearby objects closer. Set it to 0 to restore the previous viewpoint. If the character or nearby cover obstructs the view, reduce this value.
+
+HUDScale sets the size of the in-game HUD. Start at 0.70, reduce it as far as 0.35 for a smaller display, or set it to 1.0 for its original size. Flat menus and movies use PanelDistanceMeters. The weapon reticle follows the original game's aiming direction when you turn your head. Its depth does not track the surface of the target. With the Longshot, use the game's aim and zoom controls to enter the native magnified scope. You can turn your head while scoped. The scope uses the original 16:9 game view. Turning far enough reveals the edge of that image and the black area around it. Custom game aspect ratios have not been validated for scopes.
+
+RenderScale sets each eye's resolution. 1.0 uses the headset recommendation, 0.75 uses 75% on both axes, and 0.5 halves both width and height (one quarter of the output pixels before rounding). For example, 2064 x 2208 becomes 1032 x 1104. The runtime's maximum image size limits supersampling. For the main 3D scene, COGBox chooses the closest available 1x-4x game rendering tier by pixel budget, then the mod scales each rendered eye to its own OpenXR target. Adjacent settings can share a game tier. A game started before the headset is available chooses its initial tier using a scaled 3840 x 2160 fallback. Connect the headset and restart the game to reselect the native tier. The desktop window size is separate from these eye sizes. The VR profile uses SDR and disables frame generation. Both eyes are rendered from the same game frame. Flat menus and movies can appear on a virtual panel. Some effects and video have their own source resolution. The original game camera handles visibility, so large head turns or cutscenes can expose gaps near the edges.
+
+The profile sets the game's frame-rate limit to 120. Actual submitted stereo pairs per second depend on the scene, GPU and headset runtime. CogBoxVR.log in Gears2/port-tu6, Gears3/port-tu6 or Judgment/port records the recommended and submitted eye sizes, native rendering tier and completed stereo pairs. See TEST-RESULTS.txt for the tested configurations.
+
+Saves and updates
+
+Use the in-game campaign or chapter menu to change levels. In a Judgment test on State Street, forcing a different map through a developer console command during a Declassified mission exited the game as loading began. The player shortcuts use the original game controls.
+
+Each VR profile has its own saves, achievements, shader cache and logs. New profiles copy the selected game's existing saves from the chosen COGBox installation. Your game and title update folders stay at their original locations. Reinstalling into the same VR folder keeps its current progress.
+
+An existing cover library, launcher language, music preference, named profiles and play history carry over. If your ordinary COGBox installation has Gears 1 and its update, its library entry opens the official desktop version. Existing VR profiles keep their saves when adding Judgment.
+
+To get missing artwork, open the new VR folder's CogBox.exe. The button at the top of the library reads GET BOX ART on an empty library and UPDATE ART once artwork is present. Select it while online to download covers and backgrounds. You can also reuse artwork offline by copying the JPGs from the covers folder of your existing COGBox installation into the new profile's covers folder.
+
+To start a NEW profile with the saves from an earlier VR installation, open PowerShell in the extracted mod folder and supply that folder explicitly. Change the example paths for your PC.
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Install.ps1" -SourceRoot "C:\Games\COGBox-0.6.9" -SaveSourceRoot "C:\Games\CogBox-VR"
+
+Use -Game 2, -Game 3 or -Game Judgment to install a single title. The default installs every title with registered game data and its matching update. Use -Destination to choose a new VR folder. Use -CheckOnly to check the official game packages and their data paths. Start the original CogBox.exe to play the ordinary screen version.
+
+中文
+
+安装与启动
+
+此模组接入 COGBox 0.6.9 的原生 Direct3D 12 后端。平常使用独立 Xenia 模拟器的玩家需要另装 COGBox，并导入自己拥有的 Xbox 360 游戏及对应更新。全新 Windows 电脑还需安装微软 Visual C++ v14 x64 运行库，可用上方微软直链。压缩包已附 OpenXR 加载器，头显厂商的软件提供 OpenXR 运行时。
+
+1. 从上方 GitHub 官方直链或 GitLab 官方镜像下载 COGBox-0.6.9.7z，核对上方 SHA-256，然后完整解压到可写目录。
+2. 打开 CogBox.exe，导入自己拥有的 Xbox 360 版游戏和对应的标题更新。《战争机器 2》和《战争机器 3》各需要本作的 TU6，《战争机器：审判》需要自己的 TU4。可以只装其中任一作，也可以任选多作。二代的参考版本为美版光盘。导入后关闭启动器。
+3. 连接 PC VR 头显，在头显软件内启用其 OpenXR 运行时。游戏和 OpenXR 运行时需要使用同一块支持 Direct3D 12 的显卡。
+4. 将本 Mod 压缩包完整解压到另一目录。双击 Install.cmd，选中官方的 CogBox.exe。也可以把该程序或其所在目录拖到 Install.cmd 上。
+5. 在原 COGBox 旁边找到新建的 CogBox-VR-0.6.9，首次使用先打开该目录里的 CogBox.exe，按屏幕提示完成欢迎界面。若出现预编译着色器提示，请给首次编译留出时间。随后双击已安装游戏对应的 Gears 2 VR.cmd、Gears 3 VR.cmd 或 Judgment VR.cmd。坐姿游玩，面向正前方按 F8 重置视角。使用原有手柄或键鼠控制移动和瞄准，转头和移动头部可调整视角。
+
+画面与进度
+
+打开安装后的 CogBox-VR-0.6.9 文件夹，修改 CogBoxVR.ini，保存并重新启动游戏。三作共用这一份配置。升级安装会补齐缺少的选项，保留你已经填写的值。
+
+[VR]
+RenderScale=1.0
+PanelDistanceMeters=1.35
+GameCameraForwardMeters=0.45
+HUDScale=0.70
+
+PanelDistanceMeters 是菜单、影片以及画在同一屏幕上的字幕离你的距离，可填 0.5 到 5.0 米。数值越小，宽 2.4 米的虚拟屏幕离你越近，画面和文字看起来也越大。填 2.0 可恢复旧版距离。
+
+GameCameraForwardMeters 是游玩时双眼沿游戏镜头朝向一起前移的距离，可填 0 到 1.0 米。数值越大，近处的人物和物体离你越近。若贴掩体时有东西挡住视线，可以调小，填 0 可恢复旧版视点。
+
+HUDScale 控制战役 HUD 的大小。默认 0.70 表示原尺寸的 70%，最小可填 0.35，填 1.0 可恢复原尺寸。平面菜单和影片的远近由 PanelDistanceMeters 控制。转头时，武器准星仍沿游戏原本的瞄准方向显示。准星深度不会随目标表面距离改变。Longshot 使用游戏原有的举枪和开镜操作进入放大瞄准镜，开镜后仍可转头查看。瞄具按游戏原生 16:9 画幅验证。大幅转头会看见镜面图像边缘及周围黑底。自定义游戏画幅尚未验证。
+
+RenderScale 控制每眼分辨率。1.0 使用头显推荐值，0.75 将宽高各设为推荐值的 75%；0.5 将宽高各减半，提交的像素约为四分之一。例如，推荐 2064 × 2208 时，0.5 对应 1032 × 1104。高于 1.0 时也受运行时允许的尺寸上限约束。游戏主场景会按目标像素数选择最接近的 1～4 倍整档，再把左右眼分别缩放到各自的目标尺寸。相邻倍率可能使用同一游戏档位。若启动时头显不可用，游戏先按 3840 × 2160 乘倍率估算内部档位；接好头显并重启游戏即可重新选择。桌面窗口大小可以和每眼尺寸不同。左右眼使用同一游戏帧。平面菜单和影片可显示在虚拟面板上，个别特效和视频使用各自的原始分辨率。游戏按原相机判断物体可见性，大幅转头或观看过场时可能看到边缘物体缺失。
+
+配置中的 120 指游戏帧率上限，实际每秒提交的完整双眼帧数取决于场景、显卡和头显运行时。日志 CogBoxVR.log 位于 Gears2/port-tu6、Gears3/port-tu6 或 Judgment/port。实测条件请见 TEST-RESULTS.txt。
+
+换关请使用游戏自带的战役或章节菜单。实测《审判》在 State Street 的机密任务中运行开发者命令强制打开另一张地图，曾在开始加载时退出。玩家启动脚本使用游戏原有操作。
+
+首次安装会复制现有游戏进度，VR 目录独立保存存档、成就、着色器缓存和日志。原版游戏数据和更新仍在原位。对同一 VR 目录重复安装会保留其中的进度。若希望沿用以前 VR 安装的存档，请在首次安装时使用上方的 -SaveSourceRoot 示例指定旧 VR 目录。恢复平面游玩可直接打开原安装的 CogBox.exe。
+
+安装器也会迁移已有的封面、背景、启动器语言、音乐偏好、玩家配置和游玩记录。如果原版还安装了《战争机器 1》及其更新，在游戏库中选择一代会打开官方平面版。已有二代和三代的 VR 目录可以直接补装《审判》，沿用其中的存档。
+
+首次安装缺少封面时，打开新 VR 目录内的 CogBox.exe，在游戏库顶部点击“获取封面”；已有部分封面时，此按钮显示为“更新封面”。此功能需要联网下载封面与背景。也可以离线复用原整合包中的图片，将其 covers 目录内的 JPG 复制到新 VR 目录的 covers 文件夹。

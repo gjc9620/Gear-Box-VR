@@ -1,0 +1,131 @@
+CogBoxVR 0.6.0 for COGBox 0.6.9 — Gears 2 TU6, Gears 3 TU6, Judgment TU4
+Renderer SHA-256 bd7df93d00dfc1b52119d4a83470b18773f85c9c1d6e7b0469696028b21e9500
+
+Maximum-quality campaign performance / 最高画质战役实测
+NVIDIA GeForce RTX 5090 D, OpenXR simulator at 120 Hz, one game at a time. Each eye requested and received 4096 x 4096 pixels, the maximum supported by this test runtime. Actual 3D source was 5120 x 2880 per eye (COGBox tier 4x). All three titles used native rendering and SMAA, 16x anisotropic filtering, 256 MiB game texture pool, 4 GiB host texture cache, and full-resolution XeGTAO Ultra. Where provided by the game, the tests used maximum draw distance, SSIL and PCSS Ultra. The tests supplied no frame generation. The measurement excludes the readback and the subsequent first two cadence windows.
+数值为每秒向 OpenXR 提交的完整双眼帧数。同一款游戏只计一次完整双眼，显示刷新、重复帧和插帧均未计入。成绩取自指定战役场景。
+
+Game                  complete stereo pairs/s      intervals / time
+Gears2   39.35   (987 intervals / 25.080 s)
+Gears3   34.78   (873 intervals / 25.100 s)
+Judgment   24.55   (615 intervals / 25.054 s)
+
+Weapon sights and menus / 武器瞄具与菜单
+The native HUD and weapon reticle follow the original game's aiming direction. On Gears 2 and Gears 3 the initial headset-only turn used to produce about 114–122 pixels of error on the small test headset. Campaign pause, menu selection, return to play, rifle/shotgun/pistol and the original grenade trajectory were tested. Earlier low-resolution runs are diagnostic history. In Judgment, the same pause widgets measured 70.0–70.5% of their previous dimensions in the HUDScale 1.0 / 0.70 comparison. Original Xbox reticle art is preserved. It is drawn on the aim ray and does not report a target-specific ballistic impact distance.
+新版本修复了 Longshot 开镜转为平面，以及镜筒刻线随头移动的问题。镜内保留原游戏的放大效果及遮罩，转开视线可见镜外黑底和原生镜面图像边缘。
+
+Three highest-quality Longshot campaign tests used the same Release DLL as this package. At 4096 x 4096 per eye, Gears 2's held-aim 45-degree view narrowed to 10 degrees in the optic. On return to center the distant wall disparity measured 43.69 pixels and the nearby grass 97.98. Gears 3's scoped captures included three independent views of a wall, foliage and rock. After turning the simulated head 18 degrees the image-registration residuals at those sites were approximately 2, 6 and 8 pixels on a 4096-pixel-wide eye image. In Judgment on State Street the native Longshot entered its 8-degree view. For 652 consecutive game frames it stayed a stereo projection. The textured scope imagery moved about 483 pixels after a head-only 18-degree turn. The full-view registration residual was 1.76 pixels on the left and 1.23 on the right. At two textured frames, matching points inside the scope showed approximately 23 pixels of horizontal binocular disparity. One uniform, dark sample while facing the mission wall produced identical eye images and was excluded from the binocular result.
+三作均使用发行版 DLL 在真实战役操作了 Longshot，保留原生开镜、转头、开火与退镜。二代远墙与近草具有不同的双眼视差，三代验证了近墙、枝叶和暗岩三个方向。《审判》的镜筒能随瞄准轴转动，镜内有场景纹理时亦能测到双眼视差。在紧贴机密任务墙面的一帧里，两眼只看到相同的暗色镜面，已如实保留这帧结果。
+
+A separate Gears 3 campaign run picked up and retained the native Digger Launcher in Badlands. Its blue trajectory moved 481–483 pixels across the target with an 18-degree turn. The median pixel registration error was 4 pixels; its animated arc also pulses, which increased the local 90th-percentile error to as much as 72 pixels.
+三代在 Badlands 拾取了真正的 Digger 挖地枪，保持同一把武器，实测蓝色弹道随场景移动。原生蓝弧会脉动，个别点的位置会随游戏时间变化。
+
+
+Physical headset and level changes / 实体头显与战役切换
+With Pimax's own OpenXR runtime and a connected Dream Air at its reported 90 Hz, Judgment rendered SP_01_University_P using the maximum graphics settings. RenderScale=1.0 selected 6260 x 5026 per eye and the 4x native scene tier. The 480th complete stereo pair used game frame 857 in both images. The reported eye positions were 70.4 mm apart, and both detailed, distinct eye textures were read back. This unattended run recorded 12.85–12.86 new pairs/s in its steady windows. The runtime returned successive predicted display times about 77.8 ms apart. This is a measurement of this session, and a wearer did not assess comfort.
+实体 Dream Air 的 90 Hz 是运行时报告的刷新率。《审判》在大学场景以头显原生推荐值提交双眼，最高画质这次无人佩戴测试的稳定区间约为 12.86 对/秒。模拟头显的三作帧率成绩另列于上方。
+
+From Judgment's normal title screen, retail controller input opened Campaign, Judgment and Continue, then returned to the saved State Street checkpoint. Restart Section from the pause menu displayed the loading film and restored the 3D scene in the same process. One captured frame during the fade was almost black. The game resumed stereo at frame 4691. In a separate run Reload Last Checkpoint resumed stereo at frame 4135. Returning to the main menu also showed the original loading screen. These two tests ran at 4096 x 4096 per eye with the maximum native graphics settings, without a forced starting map or developer console commands.
+使用原生战役菜单继续存档、暂停后重新开始小节、重新载入上个检查点和返回主菜单均进行了实测，正常加载后的立体场景能够恢复。转场中记录到一帧接近全黑，之后自行恢复。
+
+During a separate diagnostic run, a force-open-map developer command issued on State Street during an active Declassified mission exited the game as the museum map began loading. The cause has not been isolated. The player launchers use normal game controls. These checks do not cover every cinematic or campaign map.
+另一次开发者命令测试中，在机密任务内强制跳转地图时游戏曾退出，原因尚未定位。玩家启动脚本使用原生游戏流程。上述场景不能代表全战役的每个过场或关卡。
+
+
+Retail chapter selection / 原生章节选择
+Judgment was also played from State Street Rooftops through the pause and title menus into Select Chapter, Museum of Military Glory, Old Town, Normal. The same game process showed the original opening film at frame 5850 with color and subtitles. After pressing the native Back button to skip the rest, the game resumed stereoscopic projection at frame 6075. Frames 7000 and 7900 each contained distinct, nonblank left and right eye images from matching game frames in Old Town. Only a private copy of the campaign save was used.
+通过游戏自带的章节菜单，从“国策大街屋顶”换至“军事荣誉博物馆：老城镇”。最高画质下确认看到了有画面和字幕的原版 CG，随后用游戏的跳过按钮进入新关，连续取到了两个不同时间点的同帧立体场景。
+
+Highest-quality original campaign movies / 最高画质原版战役影片
+Gears 2 and Gears 3 used their original film maps selected by the QA harness. Only the entry to the test map was scripted. Both films were allowed to finish naturally. Gears 2 played SP_Assault_Intro_Cinematic.bik for 231.4 seconds on the OpenXR panel. Guest frame 6350 matched the original film at 173.667 seconds (image correlation 0.9986). Stereo projection resumed at frame 8079 and the character and vehicles were visible in the independent left and right images of frame 8275. Gears 3 opened Ravens_Outro_LOC.bik. A nonblack panel with characters and subtitles was captured at frame 1625 while the original movie file was open. Stereo projection resumed at frame 2051. Frame 2325 showed distinct left and right images of the post-film scene with matching game frame IDs and display time. The evidence for Gears 3 demonstrates restored rendering; control of the character was not measured in that capture.
+二代与三代都使用发行版 DLL、每眼 4096×4096 及最高画质验证了原版影片。二代让约 231 秒的突袭开场自然播完，三代让约 41 秒的 Ravens 片尾自然播完。两作都从影片面板恢复为同一游戏帧的双眼场景。上述片段保留原版影片自身的分辨率和帧率。
+
+Weapon data inventory / 武器资料覆盖
+The three game configurations contain 51 / 100 / 121 weapon-class and variant sections. Their main gameplay packages contain 24 / 74 / 88 crosshair or scope-related export names. These data counts include bases, AI and variants. Actual weapons observed as the native player's current equipped class in this QA history: 9 / 9 / 5.
+全库扫描不能替代逐把实测。上述装备数仅计玩家原生“当前武器”字段，单独计入装备也不代表每一类的光学瞄准、弹道或所有关卡均已验收。
+
+Installation / 安装
+Verified a standalone private profile for each individual game and a combined profile using the extracted release archive. Upgrading the previous two-game VR installation adds Judgment and preserves the user's saves, named profiles, cover and VR settings. Missing Judgment TU4 is reported. Five CTest targets cover projection and scope classification, resolution, dual resolve, paired indices and swapchain image timeout recovery. The player ZIP contains the mod, OpenXR loader, installers, build-specific patch data and notices. Bring your own COGBox 0.6.9 and game files.
+
+CogBoxVR 0.5.2 for COGBox 0.6.9
+Renderer SHA-256 51d9f11857b4eb4ca8209c8174ae3ea7ba7b101e6078b4a6b10771af902cc171
+Gameplay HUD and aiming / 战役界面和准星
+
+In both games we opened the pause menu, changed the selection, resumed, switched equipped weapons and used the game's own aiming and firing controls. With aiming held, the simulated headset turned 18 degrees and returned while the right stick stayed still. In the old version the reticle missed its original scene landmark by about 114 to 122 pixels in these samples. In the corrected samples the game's visible reticle moved with its aim direction. Both eyes carried the same game-frame number. Interactions were recorded in the Gears 2 chapter 6 test start and Gears 3 Old Shipyard.
+
+At HUDScale=0.70, image measurements put the menu text, ammo numbers and weapon selection labels and icons at about 70% of their previous linear dimensions. Full-screen pause shading and letterbox bands continued to cover the screen. In the final Gears 3 reading the brightness at the top and bottom of the paused view measured 41.13 and 20.04, compared with 41.14 and 20.43 before scaling. These are simulated-headset measurements, and optical rifle scopes and near-surface impact points require separate checks. The viewing-distance and RenderScale options introduced earlier remain available.
+
+已在两款真实游戏里暂停、移动菜单选项、返回战役、换枪、瞄准和射击。手柄右摇杆保持不动时，模拟头显转动 18 度再回正。旧版准星在所测场景里偏离原瞄准位置约 114 至 122 像素，修复后的普通武器准星随游戏瞄准方向移动。弹药、枪名、枪图标和暂停菜单按约 70% 缩放，二代的黑边和三代的暂停暗幕仍覆盖全屏。
+
+Earlier release measurements / 先前版本实测
+
+CogBoxVR 0.5.1 for COGBox 0.6.9
+Renderer SHA-256 fd4679b0c1cfdc596cc4b231c1e3db369f812683c9279c9ec65020fe7ce00db0
+Viewing distance / 观看距离
+
+In Gears 2 (Hospital) and Gears 3 (Old Shipyard), the D3D12 OpenXR simulator measured a 2.40 x 1.35 m menu/movie panel centered 1.35 m ahead of the seated position. Its horizontal angle increased from 61.93 to 83.27 degrees. A standalone probe also switched between three stereo scenes and two flat panels.
+
+Both games rendered their left and right camera 0.45 m forward of the old viewpoint while keeping the tracked 64 mm eye separation. The eye readbacks matched game frame 419 in Gears 2 and 336 in Gears 3, with the same frame ID in both eyes. Five automated tests passed, including projection through a 90-degree recenter and restoring the previous viewpoint with a zero forward offset. The installation tests exercised existing settings and restart scripts for both titles. In two 10-second simulated samples the games submitted 118.77 and 87.62 complete stereo pairs per second respectively. These measurements cover the selected campaign sequences. In-headset comfort was not measured.
+
+两款游戏的实际关卡均通过模拟 OpenXR 头显验证。宽 2.4 米的菜单和影片面板居中置于前方 1.35 米，水平张角从 61.93 度增至 83.27 度。两款游戏的双眼视点均前移 45 厘米，模拟眼距保持 64 毫米。二代医院关卡的两眼均对应游戏帧 419，三代旧船厂的两眼均对应游戏帧 336。以上为模拟头显测量。
+
+Earlier release measurements / 先前版本实测
+
+CogBoxVR 0.5 for COGBox 0.6.9
+Renderer SHA-256 5630110f5cb7ac71c06c7f2d960662b194d865ead08e5e9c3020d0c9dc7de3a1
+Headset-based rendering and RenderScale / 头显分辨率与倍率
+
+Both games were run from their installed player scripts with a simulated OpenXR runtime. Its independent left and right recommendations were 2064 x 2208 and 1936 x 2144. Both games produced the following measured dimensions. The game source was independently checked against the native renderer's first swap. Each saved eye pair came from the same game frame.
+
+Scale    Left eye      Right eye     Main game scene
+1.0      2064 x 2208   1936 x 2144   2560 x 1440
+0.5      1032 x 1104    968 x 1072   1280 x 720
+
+A separate D3D12/OpenXR probe verified all four corner markers after resizing and distinct eye images. A quad was tested at both scales. Installation tests confirmed that reinstalling preserves a custom RenderScale. The physical Pimax runtime could not obtain a headset during this revision's check (XR_ERROR_FORM_FACTOR_UNAVAILABLE).
+
+二代和三代分别从已安装的游戏脚本启动。上表是同一个模拟 OpenXR 头显在两种倍率下的真实游戏输出。左右眼推荐值特意设成不同，可分别核验。实测两款游戏都从 2560 x 1440 的主场景降到了 1280 x 720。头显图像的像素尺寸和游戏帧号均通过读回确认。独立图形测试检查了三个画面（两个眼睛和影片面板）的四角标记。重装测试确认了自定义倍率得到保留。本次查询时 Pimax 运行时没有可用的实体头显。
+
+Previous releases / 先前版本的实测记录
+
+CogBoxVR 0.4.1 on COGBox 0.6.9
+Renderer SHA-256 2ec5b208f7a01b518f8c8346dd1fbc791b76e61923da0d46370322a87ec39054
+CG and map changes, November 26, 2026
+
+Two real game processes used a simulated OpenXR headset on Windows. In Gears 2 we loaded the hospital, traveled to SP_AssaultIntro_P, played its 231-second pre-rendered cinematic, resumed stereo and traveled back to SP_Hospital_P. In Gears 3 we traveled from the old shipyard to SP_Ravens_Outro_P, watched the Ravens movie, resumed stereo and returned to the shipyard. Each title stayed in a single process. Both were alive when the tests requested a normal close and exited with code 0. Readbacks showed the actual movie on a quad visible to both eyes. Gameplay used separate 3840 x 2160 images. These samples cover the named transitions.
+
+A separate D3D12/OpenXR test exercised 4K stereo, 720p panel, 4K stereo, 360p panel and 4K stereo in one session. It checked recovery after canceled frames, missing right-eye images and an unsupported temporary texture. A CPU regression tested two consecutive right-eye timeouts before success. A physical Dream Air retest could not obtain the HMD this session (OpenXR -35). Performance figures below belong to the earlier 0.4 build.
+
+实测采用真实游戏进程和模拟 OpenXR 头显。二代从医院进入突击序章，231 秒预录过场播完后恢复立体画面，再换回医院。三代从旧船厂进入 Ravens 结尾，影片播完后恢复立体画面，再返回旧船厂。两作均在同一个游戏进程中完成测试，最后由测试程序正常关闭，退出码为 0。分别从 OpenXR 画面读回了影片。预录影片使用双眼可见的平面，游戏场景为每眼 3840×2160。测试覆盖上述章节。
+
+独立图形测试在同一 OpenXR 会话中依次提交 4K 立体、720p 平面、4K 立体、360p 平面和 4K 立体画面，并检查缺少右眼、取消帧和临时不支持的纹理格式之后能否恢复。单元测试覆盖右眼连续两次等待超时后恢复。本次复测时 Dream Air 未向 OpenXR 提供头显（错误 -35）。下方性能数据沿用 0.4 版本。
+
+Earlier performance measurements / 先前版本的性能记录
+
+CogBoxVR 0.4 on COGBox 0.6.9 — 26 November 2026
+Windows x64 / D3D12 / NVIDIA GeForce RTX 5090 D / driver 617.14
+CogBoxVR.dll SHA-256
+E8CAD3AFCDB3B192DE9464BF25EE28A797ED91FF02D38C29B8FCA5372C58B7B8
+
+120 Hz OpenXR simulator / 120 Hz OpenXR 模拟器
+
+Title                Campaign map         Measured intervals  Elapsed    Stereo pairs/s
+Gears of War 2       SP_Hospital_P                    6,936   60.072 s          115.46
+Gears of War 3       SP_OldShipyard_P                 6,679   60.053 s          111.22
+
+Each title ran separately. The rate counts completed stereo-pair intervals over elapsed wall time. Each campaign used a native 3840 × 2160 main scene per eye, Direct3D 12, and a 120 FPS game cap verified in the launcher's actual arguments. Frame generation and upscaling were off. The two averages describe these specific campaign sequences.
+
+The captured left and right images were nonblank and different in both titles. The two eyes carried the same game-frame ID at capture: 744 for Gears 2 and 504 for Gears 3. Each eye image measured 3840 × 2160. The simulator reported eye positions 32 mm left and right of the center.
+
+表中从左到右为游戏、战役地图、测得的完整双眼帧间隔数、经过时间、平均双眼帧率。两作依次运行，每眼主场景渲染分辨率均为 3840 × 2160，采用 Direct3D 12，关闭插帧和超分。实际启动参数确认两作的游戏帧率上限均为 120。二代在医院战役片段平均每秒提交 115.46 对双眼帧，三代在旧船厂片段为 111.22 对。
+
+两作抓取的左右眼画面都有内容且彼此不同，每眼图像均为 3840 × 2160。二代的左右眼同属游戏帧 744，三代同属游戏帧 504。模拟器报告双眼位置分别在中心左、右 32 毫米处。
+
+Pimax Dream Air physical headset / Pimax Dream Air 实机
+
+Title                Headset state       Stereo pairs   Elapsed   Stereo pairs/s   Captured game frame
+Gears of War 2       Standby, display off          390   30.325 s          12.86                   650
+Gears of War 3       Standby, display off          390   30.332 s          12.86                   503
+
+Both game processes connected to the Pimax OpenXR runtime. The highest refresh rate the runtime offered on this setup was 90 Hz. Each pair capture contained two 3840 × 2160 eyes from the same game frame. The measured eye separation was 70.4 mm. The throughput samples were taken with the headset in standby and its display off. Frame rate while wearing the headset remains unmeasured.
+
+两款游戏均已接入 Pimax OpenXR 运行时，这套设备当前提供的最高刷新率为 90 Hz。两作均已抓取同一游戏帧的左右眼图像，每眼 3840 × 2160，实测双眼间距约 70.4 毫米。头显待机且屏幕关闭时，二代在 30.325 秒提交 390 对，三代在 30.332 秒提交 390 对，均为每秒 12.86 对。尚无佩戴头显并点亮屏幕时的实测帧率。

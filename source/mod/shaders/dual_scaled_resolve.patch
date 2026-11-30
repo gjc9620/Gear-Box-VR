@@ -1,0 +1,56 @@
+--- a/Gears2-Native/src/layer0_xenos/renderer/builtin_shaders.h
++++ b/Gears2-Native/src/layer0_xenos/renderer/builtin_shaders.h
+@@ -88,6 +88,17 @@
+   return ((a - window_base) * rs * rs + sub * 4u * words) >> 2u;
+ }
+ uint2 XeChunkCoord(uint i) { return uint2(i % XE_CHUNK_WIDTH, i / XE_CHUNK_WIDTH); }
++#ifdef XE_DUAL_SCALED_WINDOW
++RWTexture2D<uint> xe_window : register(u1);
++void XeStoreDualWindow(uint2 id, uint scale, uint2 origin, uint dest_base, uint window_base,
++                       uint pitch, uint encoding, uint2 words) {
++  uint bpl = (encoding >> 4u) & 7u;
++  uint index = XeChunkIndex(id, scale, origin, dest_base, window_base, pitch, bpl);
++  if (index == 0xFFFFFFFFu) return;
++  xe_window[XeChunkCoord(index)] = XeChunkSwapWord(words.x, encoding & 3u);
++  if (bpl == 3u) xe_window[XeChunkCoord(index + 1u)] = XeChunkSwapWord(words.y, encoding & 3u);
++}
++#endif
+ )";
+ 
+ // Depth resolve, region to region: our depth target (D32_FLOAT + S8, or D24_UNORM + S8 for D24S8: the depth SRV then
+@@ -179,11 +190,17 @@
+     precise float scaled = saturate(d) * 16777215.0;
+     d24 = XeUnorm24(d);
+   }
++#ifdef XE_DUAL_SCALED_WINDOW
++  // The normal destination below keeps the original packed word. Only the
++  // guest-memory copy goes through destination tiling and endian conversion.
++  XeStoreDualWindow(id.xy, rs, c1.xy, c2.z, c2.w, c3.z, c3.w, uint2((d24 << 8u) | s, 0u));
++#else
+   if (full && (c3.z & 0x80000000u) != 0u) {  // job 238: fused - straight into the scaled-memory window
+     uint i = XeChunkIndex(id.xy, rs, c1.xy, c2.z, c2.w, c3.z & 0xFFFFu, (c3.w >> 4u) & 7u);
+     if (i != 0xFFFFFFFFu) xe_dest[XeChunkCoord(i)] = XeChunkSwapWord((d24 << 8u) | s, c3.w & 3u);
+     return;
+   }
++#endif
+   xe_dest[(full ? c1.xy * rs : c1.xy) + id.xy] = (d24 << 8u) | s;
+ }
+ )";
+@@ -459,6 +476,9 @@
+       o = (o & ~0xFFFFu) | (o.yx & 0xFFFFu);
+     }
+   }
++#ifdef XE_DUAL_SCALED_WINDOW
++  XeStoreDualWindow(id.xy, rs, c1.xy, c2.z, c2.w, c3.z, c3.w, o);
++#else
+   if (full && (c3.z & 0x80000000u) != 0u) {  // job 238: fused - straight into the scaled-memory window
+     uint bpl = (c3.w >> 4u) & 7u;
+     uint i = XeChunkIndex(id.xy, rs, c1.xy, c2.z, c2.w, c3.z & 0xFFFFu, bpl);
+@@ -467,6 +487,7 @@
+     if (bpl == 3u) xe_dest[XeChunkCoord(i + 1u)] = XeChunkSwapWord(o.y, c3.w & 3u);
+     return;
+   }
++#endif
+   uint2 p = (full ? c1.xy * rs : c1.xy) + id.xy;
+   // Patch 0030: 8 / 16 / 128 bpp destinations (Canary resolve_full_8/16/128bpp): one R32 word per pixel holding the
+   // byte or 16-bit value (8 / 16 bpp), or four words per pixel (128 bpp); kWordsToGuestCs packs them into memory.
