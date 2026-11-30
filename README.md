@@ -10,6 +10,10 @@ Gear Box VR is an unofficial OpenXR mod for the native Direct3D 12 ports in **CO
 | Gears of War 3 | TU6 (Gears 3) | `Gears 3 VR.cmd` |
 | Gears of War: Judgment | TU4 | `Judgment VR.cmd` |
 
+### What about Gears of War 1?
+
+I focused Gear Box VR on the later games because Talemann has already made a VR mod for the first game's PC remaster, **Gears of War: Reloaded** (Steam). For the download and installation instructions, visit [Talemann's official mod page](https://talemann-vr.com/GearsOfWar/).
+
 ### Install and play
 
 You need Windows x64, a Direct3D 12-capable GPU, a PC VR headset with an active OpenXR runtime, and your own copy of each game and its matching title update. On a fresh Windows installation, install the [Microsoft Visual C++ v14 x64 Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
@@ -31,6 +35,10 @@ COGBox is a separate project by Shagg88 and contributors. This repository distri
 ## 简体中文
 
 Gear Box VR 是适用于 **COGBox 0.6.9** 的非官方 OpenXR 模组，为《战争机器 2》《战争机器 3》和《战争机器：审判》的战役增加双眼立体画面和头部追踪。移动和瞄准仍使用游戏原有的手柄或键鼠操作。请准备 64 位 Windows、支持 Direct3D 12 的显卡，以及已启用 OpenXR 的 PC VR 头显。新装系统还需安装 [微软 Visual C++ v14 x64 运行库](https://aka.ms/vc14/vc_redist.x64.exe)。
+
+### 为什么没有做初代？
+
+我把 Gear Box VR 的开发重心放在后续几作，因为 Talemann 已经为初代的 PC 重制版 **《战争机器：重装上阵》**（Gears of War: Reloaded，Steam 版）做了 VR 模组。想用 VR 玩初代，可以到 [Talemann 的模组官网](https://talemann-vr.com/GearsOfWar/) 查看下载和安装说明。
 
 1. 把 `COGBox-0.6.9.7z` 解压到有写入权限的目录，例如 `C:\Games\COGBox-0.6.9`。[COGBox 0.6.9 官方发布页](https://github.com/Shagg88/COGBox/releases/tag/0.6.9)
 2. 打开 `CogBox.exe`，导入自己拥有的 Xbox 360 游戏镜像、Games on Demand 版或已解包的游戏目录，再导入对应的标题更新。二代和三代各需本作的 **TU6**，《审判》需要 **TU4**。可以只装一作。二代以美版光盘为参考。导入后关闭 COGBox。
