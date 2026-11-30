@@ -40,6 +40,8 @@ Gear Box VR 是适用于 **COGBox 0.6.9** 的非官方 OpenXR 模组，为《战
 
 我把 Gear Box VR 的开发重心放在后续几作，因为 Talemann 已经为初代的 PC 重制版 **《战争机器：重装上阵》**（Gears of War: Reloaded，Steam 版）做了 VR 模组。想用 VR 玩初代，可以到 [Talemann 的模组官网](https://talemann-vr.com/GearsOfWar/) 查看下载和安装说明。
 
+### 安装与启动
+
 1. 把 `COGBox-0.6.9.7z` 解压到有写入权限的目录，例如 `C:\Games\COGBox-0.6.9`。[COGBox 0.6.9 官方发布页](https://github.com/Shagg88/COGBox/releases/tag/0.6.9)
 2. 打开 `CogBox.exe`，导入自己拥有的 Xbox 360 游戏镜像、Games on Demand 版或已解包的游戏目录，再导入对应的标题更新。二代和三代各需本作的 **TU6**，《审判》需要 **TU4**。可以只装一作。二代以美版光盘为参考。导入后关闭 COGBox。
 3. 连接头显，在头显软件里启用 OpenXR 运行时。多显卡电脑请让头显运行时和 COGBox 使用同一块显卡。
