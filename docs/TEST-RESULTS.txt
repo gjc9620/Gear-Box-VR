@@ -1,3 +1,13 @@
+Current source upgrade / 最新源码升级
+
+The COGBox 0.6.9 launcher patch was applied to a fresh copy of the upstream tag and built successfully. In isolated launcher tests, the PLAY VR button selected the expected game port for Gears 2, Gears 3 and Judgment. The native launch configuration checks resolved a stick dead-zone fraction of 0.01 and set the roadie-run camera shake damping factor to zero for all three games. The upgrade helper set the three Shake values, inserted the 1% setting, preserved a custom 7% setting on repeat installation, and backed up the original launcher, configuration files and renderer files.
+启动器补丁已用全新检出的上游 0.6.9 源码编译。三作分别验证了「VR玩」入口选择正确的游戏目录、1% 死区和奔跑晃动关闭的启动配置。升级脚本会备份，重复执行时也保留已有的自定义死区。
+
+The 0.6.1 renderer passed seven CTest targets, including binocular HUD projection and the recenter shortcuts. Earlier gameplay captures from this renderer series included playable dialogue in Gears 2 Assault Intro, Gears 3 Badlands and Judgment University. In Gears 2 on a stationary Dream Air running at its recommended eye size, the sampled subtitle strokes had matching vertical positions and stereo disparity consistent with the 2 m HUD plane. In the simulated 120 Hz test of Gears 3 Old Shipyard at maximum quality, the 0.6.1 renderer submitted 32.72 complete stereo pairs per second at 4096 × 4096 per eye and a 5120 × 2880 game scene.
+0.6.1 渲染器通过全部 7 项 CTest。此前采样覆盖二代突袭开场、三代荒地和《审判》大学的可操作对白。三代旧船坞的指定路线在模拟 120 Hz、每眼 4096 × 4096、最高画质下实测为每秒 32.72 对同帧双眼画面，这是该路线的成绩。
+
+Player ZIP v0.6.0 / v0.6.0 玩家包
+
 CogBoxVR 0.6.0 for COGBox 0.6.9 — Gears 2 TU6, Gears 3 TU6, Judgment TU4
 Renderer SHA-256 bd7df93d00dfc1b52119d4a83470b18773f85c9c1d6e7b0469696028b21e9500
 

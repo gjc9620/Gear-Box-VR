@@ -1,0 +1,408 @@
+diff --git a/src/app.h b/src/app.h
+index df5ce09..5d6a0a5 100644
+--- a/src/app.h
++++ b/src/app.h
+@@ -52,6 +52,7 @@ struct Running {
+     int64_t started = 0;
+     std::string logDir;
+     std::string exe;        // GitHub #194: the port program started (play_poll's missing-DLL check)
++    bool vr = false;
+     bool prepare = false;   // job 641: a "Prepare all shaders" run (the game builds the pack, then exits)
+     std::shared_ptr<CrashDumpStatus> crashDump;   // GitHub #286: the crash minidump watcher (crash_dump.h)
+     bool autoWineDx = false;   // 0.6.8 (GitHub #443): Automatic DirectX 12 under Proton / Wine - Vulkan if it closes at start
+@@ -72,6 +73,7 @@ struct Modal {                       // one message box at a time, drawn by main
+     bool checked = false;
+     std::vector<std::string> list;      // 0.2.0: a list to choose from (the language prompt); listSel = the choice
+     int listSel = 0;
++    bool vr = false;   // keep the launch mode across play confirmation dialogs
+ };
+ 
+ struct App {
+@@ -262,7 +264,8 @@ void cogbox_remove_tree(const std::wstring &dir);   // a folder of COGBox's own
+ void install_poll(App &a);
+ void install_draw(App &a, ImVec2 size);
+ // play.cpp
+-void play_start(App &a, int g, bool prepare = false);   // prepare: job 641's Prepare all shaders
++bool play_vr_available(int g, const GameState &st);
++void play_start(App &a, int g, bool prepare = false, bool vr = false);   // prepare: job 641's Prepare all shaders
+ void play_poll(App &a);
+ void play_answer(App &a, const Modal &m);
+ // linux_ui.cpp (proton049): Linux / Steam Deck through Proton - nothing happens on Windows
+diff --git a/src/main.cpp b/src/main.cpp
+index 7a35cfa..2c28e2b 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -56,6 +56,7 @@ void ask(App &a, const std::string &tag, int game, const std::string &title, con
+     a.modal.checked = false;
+     a.modal.list.clear();
+     a.modal.listSel = 0;
++    a.modal.vr = false;
+ }
+ 
+ void refresh_games(App &a, bool hash)
+@@ -270,11 +271,11 @@ static void answered(App &a)
+     else if (m.tag == "dlsscustom" && m.answer == 0) dlss_custom_answer(a, m.game, m.data);   // 0.4.9
+     else if (m.tag == "autoset" && m.answer == 0) auto_settings_apply(a, m.game);   // Shagg 29 Oct
+     else if (m.tag == "protonrec" || m.tag == "protonfound") linux_answer(a, m);   // proton049
+-    else if (m.tag == "tumismatch" && m.answer == 0) { a.tuMismatchOk[m.game] = true; play_start(a, m.game); }
++    else if (m.tag == "tumismatch" && m.answer == 0) { a.tuMismatchOk[m.game] = true; play_start(a, m.game, false, m.vr); }
+     else if (m.tag == "coldprep") {   // 0.6.5: the cold-start question (play.cpp); closing it starts nothing
+-        if (m.answer == 0) { a.prepThenPlay[m.game] = true; play_start(a, m.game, true); }
+-        else if (m.answer == 1) { a.coldPrepOk[m.game] = true; play_start(a, m.game); }
+-        else if (m.answer == 2) { a.ini.seti("Graphics", "AutoPrepareAsk", 0); a.ini.save(); a.coldPrepOk[m.game] = true; play_start(a, m.game); }
++        if (m.answer == 0) { a.prepThenPlay[m.game] = true; play_start(a, m.game, true, m.vr); }
++        else if (m.answer == 1) { a.coldPrepOk[m.game] = true; play_start(a, m.game, false, m.vr); }
++        else if (m.answer == 2) { a.ini.seti("Graphics", "AutoPrepareAsk", 0); a.ini.save(); a.coldPrepOk[m.game] = true; play_start(a, m.game, false, m.vr); }
+     }
+     else if (m.tag == "tumismatch") a.joinLobby[m.game].clear();   // 0.6.0: Cancel drops a pending Join
+     else if (m.tag == "foundsaves") {   // 0.6.4: hand-copied saves; Not now, or a done import, then starts the game
+@@ -286,7 +287,7 @@ static void answered(App &a)
+             notNow = !start && !refused;   // review r1947: what can't be brought in is not asked about again (no loop)
+         }
+         if (notNow) { a.ini.set("Saves", found_not_now_key(m.game), m.data); a.ini.save(); }
+-        if (start) play_start(a, m.game);
++        if (start) play_start(a, m.game, false, m.vr);
+         else a.joinLobby[m.game].clear();
+         a.misplacedAsked[m.game] = false;
+     }
+diff --git a/src/play.cpp b/src/play.cpp
+index e5164c3..fdca38e 100644
+--- a/src/play.cpp
++++ b/src/play.cpp
+@@ -14,6 +14,7 @@
+ #include <windows.h>
+ #include <cstdio>
+ #include <cstring>
++#include <cstdlib>
+ #include <algorithm>
+ 
+ static std::string hex32(DWORD c) { char b[16]; snprintf(b, sizeof b, "0x%08lX", (unsigned long)c); return b; }
+@@ -257,7 +258,7 @@ static std::string one_line(std::string s)
+     return s;
+ }
+ 
+-static void write_menu_file(App &a, int g, gs::Version ver, const std::string &logDir)
++static void write_menu_file(App &a, int g, gs::Version ver, const std::string &logDir, int vrDeadZone)
+ {
+     gs::Game G = (gs::Game)g;
+     std::string t = "; COGBox's in-game menu for this play (written by COGBox " COGBOX_VERSION ")\r\n[menu]\r\n";
+@@ -270,6 +271,7 @@ static void write_menu_file(App &a, int g, gs::Version ver, const std::string &l
+         if (o.id == "Version") continue;          // 0.6.6: one version (the title update) - nothing to choose
+         gs::Availability av = gs::available(o, G, ver, a.cur[g], a.env[g]);
+         double v = a.cur[g].has(o.id) ? a.cur[g].f(o.id) : o.def;
++        if (vrDeadZone >= 0 && (o.id == "DeadZoneL" || o.id == "DeadZoneR")) v = vrDeadZone;
+         if (o.id == "Players") v = gs::played_players(G, a.cur[g]);   // GitHub #443: the count this play has (a saved 4 in Gears 3: 2)
+         std::vector<std::string> choices = o.id == "Monitor" ? monitor_choices() : o.choices;
+         const char *kind = o.kind == gs::Kind::Bool ? "bool" : o.kind == gs::Kind::Choice ? "choice" : o.kind == gs::Kind::Int ? "int" : "float";
+@@ -339,7 +341,20 @@ static std::string prepared_key(App &a, int g)
+     return std::string(gs::runs_vulkan(a.cur[g], a.env[g]) ? "vulkan: " : "d3d12: ") + fp;
+ }
+ 
+-void play_start(App &a, int g, bool prepare)
++static bool has_vr_runtime(const std::string &exe)
++{
++    const auto separator = exe.find_last_of("\\/");
++    if (separator == std::string::npos) return false;
++    const auto directory = exe.substr(0, separator);
++    return file_exists(join(directory, "CogBoxVR.dll")) && file_exists(join(directory, "openxr_loader.dll"));
++}
++
++bool play_vr_available(int g, const GameState &st)
++{
++    return (g == G_GEARS2 || g == G_GEARS3 || g == G_JUDGMENT) && has_vr_runtime(st.exe());
++}
++
++void play_start(App &a, int g, bool prepare, bool vr)
+ {
+     if (a.run.proc) return;
+     // 0.6.0: a Join's room code is for this one start only - taken now, so a start that stops early (port missing,
+@@ -357,6 +372,10 @@ void play_start(App &a, int g, bool prepare)
+     std::string exe = gs::exe_for_update(G, ver, a.env[g]) ? st.portExeTu : st.portExeDisc;
+     if (exe.empty()) exe = st.portExeDisc.empty() ? st.portExeTu : st.portExeDisc;
+     if (exe.empty() || !file_exists(exe)) { set_message(a, "The port program is missing - unzip the COGBox release again.", true); return; }
++    if (vr && !has_vr_runtime(exe)) {
++        set_message(a, tr("VR files are missing for this game."), true);
++        return;
++    }
+     std::string why;
+     if (gs::blocked_by_cpu(G, a.env[g], &why)) {
+         ask(a, "info", g, "CPU too old for this build", why, { "OK" });
+@@ -380,6 +399,7 @@ void play_start(App &a, int g, bool prepare)
+                                "release of the game), and the game would most likely crash at start.")) +
+                     " " + tr("Use your game files as they came off the disc (or your Games on Demand copy), with a title update made for them."),
+                 { tr("Play anyway"), tr("Cancel") });
++            a.modal.vr = vr;
+             a.joinLobby[g] = joinCode;
+             return;
+         }
+@@ -390,6 +410,7 @@ void play_start(App &a, int g, bool prepare)
+                     "\n\n" + tr("Game files") + ": " + x360fs::xbox_version_string(xi.version) + "   " + tr("Title update for") +
+                     ": " + x360fs::xbox_version_string(pi.base_version),
+                 { tr("Play anyway"), tr("Cancel") });   // Shagg: no disc-version button
++            a.modal.vr = vr;
+             a.joinLobby[g] = joinCode;   // "Play anyway" starts again and still joins; main.cpp clears it on Cancel
+             return;
+         }
+@@ -411,6 +432,7 @@ void play_start(App &a, int g, bool prepare)
+                         "\n\n" + tr("Bring them in now? They are put in place as Import saves does; what you copied is kept as it was, "
+                                       "in a folder beside the saves folder."),
+                     { tr("Bring them in"), tr("Not now") }, sig);
++                a.modal.vr = vr;
+                 a.joinLobby[g] = joinCode;   // the answer starts the game again (main.cpp)
+                 return;
+             }
+@@ -431,6 +453,7 @@ void play_start(App &a, int g, bool prepare)
+                         " " + tr("Without them, the first minutes of play stutter while the graphics driver builds them.") + "\n\n" +
+                         tr("Prepare all shaders now? It takes a few minutes, once; the game opens to build them, closes, then starts again to play."),
+                     { tr("Prepare now"), tr("Play now"), tr("Don't ask again") });
++                a.modal.vr = vr;
+                 return;
+             }
+         }
+@@ -483,6 +506,16 @@ void play_start(App &a, int g, bool prepare)
+     // profile it was a second copy of the player on the COGBox server for minutes - no --net_online,
+     // --net_live_emulation, --net_master_server or --net_identity_dir for it.
+     gs::Environment runEnv = a.env[g];
++    if (g != G_GEARS1 && has_vr_runtime(exe)) {
++        Ini vrConfig;
++        vrConfig.load(join(exe_dir(), "CogBoxVR.ini"));
++        std::string value = vrConfig.get("VR", "StickDeadZonePercent");
++        if (const auto comment = value.find_first_of(";#"); comment != std::string::npos) value.erase(comment);
++        char *end = nullptr;
++        const long percent = std::strtol(value.c_str(), &end, 10);
++        end += std::strspn(end, " \t\r\n");
++        runEnv.vr_stick_dead_zone_percent = *end ? 0 : static_cast<int>(std::clamp(percent, 0L, 50L));
++    }
+     if (prepare) {
+         runEnv.online_server.clear();
+         runEnv.identity_dir.clear();
+@@ -521,7 +554,7 @@ void play_start(App &a, int g, bool prepare)
+         DeleteFileW(widen(join(game_shader_dir(g), "prepare-progress.txt")).c_str());
+     }
+     if (a.env[g].cap.exe_has && a.env[g].cap.exe_has("cogbox_menu")) {   // ports with the in-game menu (patch 0163)
+-        write_menu_file(a, g, ver, logDir);
++        write_menu_file(a, g, ver, logDir, runEnv.vr_stick_dead_zone_percent);
+         args.push_back("--cogbox_menu=\"" + join(logDir, "menu.txt") + "\"");
+         if (a.padPs && a.env[g].cap.exe_has("Circle: back to the game")) args.push_back("--cogbox_menu_ps=true");   // job 523: PlayStation names in the in-game menu
+     }
+@@ -561,7 +594,7 @@ void play_start(App &a, int g, bool prepare)
+     // Proton / Wine: vkd3d-proton (DirectX 12 there) writes its own errors to vkd3d.log in the session folder, so a
+     // problem report carries them (a player's own VKD3D_LOG_FILE wins).
+     const bool vkd3dLog = a.env[g].wine;
+-    const bool newEnv = useShared || vkd3dLog;
++    const bool newEnv = useShared || vkd3dLog || vr;
+     if (newEnv) {
+         wchar_t *e = GetEnvironmentStringsW();
+         bool hadPath = false, hadVkd3d = false, hadVkd3dCache = false;
+@@ -586,6 +619,18 @@ void play_start(App &a, int g, bool prepare)
+             envBlock.push_back(L'\0');
+             append_line(join(logDir, "args.txt"), "launcher: Proton / Wine - vkd3d-proton shader cache: " + vc);
+         }
++        if (vr) {
++            // Keep the same defaults as the VR launch scripts, scoped to the game process.
++            for (const wchar_t *name : {L"COGBOX_VR_DUAL_RESOLVE", L"COGBOX_VR_FAST_BINDINGS",
++                                        L"COGBOX_VR_INDEX_REUSE"}) {
++                if (GetEnvironmentVariableW(name, nullptr, 0) == 0) {
++                    envBlock += name;
++                    envBlock += L"=1";
++                    envBlock.push_back(L'\0');
++                }
++            }
++            append_line(join(logDir, "args.txt"), "launcher: VR play requested");
++        }
+         envBlock.push_back(L'\0');
+     }
+     std::wstring dir = widen(exe.substr(0, exe.find_last_of('\\')));
+@@ -611,6 +656,7 @@ void play_start(App &a, int g, bool prepare)
+     a.run.logDir = logDir;
+     a.run.exe = exe;
+     a.run.prepare = prepare;
++    a.run.vr = vr;
+     a.run.logLevel = logLevel;
+     a.run.autoWineDx = !prepare && a.env[g].wine && !a.env[g].mac && a.cur[g].i("Api") == 0 && a.cur[g].i("WineApi") == 0;   // 0.6.8 (#443)
+     if (prepare) return;   // job 641: the launcher stays up and shows the progress
+@@ -700,7 +746,7 @@ void play_poll(App &a)
+         if (done && known && code == 0 && thenPlay) {   // 0.6.5: asked at Play - the game starts now
+             refresh_games(a, false);
+             a.coldPrepOk[g] = true;
+-            play_start(a, g);
++            play_start(a, g, false, a.run.vr);
+             return;
+         }
+         if (done && known && code == 0)
+@@ -729,7 +775,7 @@ void play_poll(App &a)
+         set_message(a, std::string(d.name) + ": DirectX 12 closed as the game started on this machine - COGBox switched this game "
+                        "to Vulkan and started it again. You can change it in Graphics > Graphics API on Proton / Wine.", false);
+         a.run.autoWineDx = false;
+-        play_start(a, g);
++        play_start(a, g, false, a.run.vr);
+         return;
+     }
+     a.run.autoWineDx = false;
+@@ -769,7 +815,7 @@ void play_poll(App &a)
+     a.run.crashDump.reset();
+     bool restart = apply_menu_changes(a, g, a.run.logDir);
+     if (known && code == 0 && crash.empty()) {
+-        if (restart) { append_line(join(a.run.logDir, "args.txt"), "launcher: restarting the game (in-game menu)"); play_start(a, g); }
++        if (restart) { append_line(join(a.run.logDir, "args.txt"), "launcher: restarting the game (in-game menu)"); play_start(a, g, false, a.run.vr); }
+         else if (a.closeAfterPlay) { append_line(join(a.run.logDir, "args.txt"), "launcher: started with --play - closing"); a.quit = true; }
+         return;
+     }
+diff --git a/src/front.cpp b/src/front.cpp
+index 3e8ec29..2767104 100644
+--- a/src/front.cpp
++++ b/src/front.cpp
+@@ -784,6 +784,8 @@ static void pad_log(App &a, bool nav)
+     }
+ }
+ 
++static constexpr int kVrPlaySelection = 5;
++
+ void front_draw(App &a, ImVec2 size)
+ {
+     ImDrawList *dl = ImGui::GetWindowDrawList();
+@@ -824,8 +826,19 @@ void front_draw(App &a, ImVec2 size)
+         } else {
+             if (left) turn(a, -1);
+             if (right) turn(a, 1);
+-            if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) a.frontSel = std::max(0, a.frontSel - 1);
+-            if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) a.frontSel = std::min(4, a.frontSel + 1);   // achievements part 4: 3; social step 3: 4; the Fabricator: 5 buttons, frontSel 0-4
++            const bool vrShown = play_vr_available(a.front, a.st[a.front]);
++            if (!vrShown && a.frontSel == kVrPlaySelection) a.frontSel = 0;
++            const int step = int(ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) -
++                             int(ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false));
++            if (step) {
++                const int row[] = { 0, kVrPlaySelection, 1, 2, 3, 4 };
++                const int count = a.st[a.front].ready == R_NO_PORT ? 3 : 6;
++                int pos = 0;
++                while (pos + 1 < count && row[pos] != a.frontSel) ++pos;
++                do { pos += step; } while (pos == 1 && !vrShown);
++                pos = std::clamp(pos, 0, count - 1);
++                if (pos != 1 || vrShown) a.frontSel = row[pos];
++            }
+             if (up) a.frontSel = 10;
+         }
+         if (ImGui::IsWindowHovered() && io.MouseWheel != 0) turn(a, io.MouseWheel > 0 ? -1 : 1);
+@@ -960,11 +973,22 @@ void front_draw(App &a, ImVec2 size)
+         bool padA = nav && a.padConnected && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
+         // 0.4.6 (Shagg 6 Nov): ACHIEVEMENTS is a third button like the other two, and the row is centred
+         const bool achShown = st.ready != R_NO_PORT;
+-        const float aw = std::max(bw, F_HEAD->CalcTextSizeA(FS(F_HEAD), FLT_MAX, 0, tr("ACHIEVEMENTS")).x + S(36));
+-        const float sw = std::max(bw, F_HEAD->CalcTextSizeA(FS(F_HEAD), FLT_MAX, 0, tr("SOCIAL")).x + S(36));   // social step 3
+-        const float fw = std::max(bw, F_HEAD->CalcTextSizeA(FS(F_HEAD), FLT_MAX, 0, tr("FABRICATOR")).x + S(36));
+-        const float rowW = bw * 2 + gap + (achShown ? gap + aw + gap + sw + gap + fw : 0);
+-        ImGui::SetCursorScreenPos(ImVec2(cx - rowW * 0.5f, y));
++        float aw = std::max(bw, F_HEAD->CalcTextSizeA(FS(F_HEAD), FLT_MAX, 0, tr("ACHIEVEMENTS")).x + S(36));
++        float sw = std::max(bw, F_HEAD->CalcTextSizeA(FS(F_HEAD), FLT_MAX, 0, tr("SOCIAL")).x + S(36));   // social step 3
++        float fw = std::max(bw, F_HEAD->CalcTextSizeA(FS(F_HEAD), FLT_MAX, 0, tr("FABRICATOR")).x + S(36));
++        const bool vrShown = play_vr_available(g, st);
++        float vw = std::max(T(94), F_HEAD->CalcTextSizeA(FS(F_HEAD), FLT_MAX, 0, tr("PLAY VR")).x + S(36));
++        const float rowW = bw * 2 + gap + (achShown ? gap + aw + gap + sw + gap + fw : 0) +
++                           (vrShown ? gap + vw : 0);
++        // Fit the extra action inside the window, including the minimum width.
++        const float fit = std::min(1.f, (size.x - S(44)) / rowW);
++        bw *= fit;
++        vw *= fit;
++        aw *= fit;
++        sw *= fit;
++        fw *= fit;
++        gap *= fit;
++        ImGui::SetCursorScreenPos(ImVec2(cx - rowW * fit * 0.5f, y));
+         if (st.ready == R_READY) {
+             // A presses the choice LB / RB made (a.frontSel); Enter plays
+             if (th_button_red(running ? "RUNNING" : "PLAY", ImVec2(bw, bh), !running && !busy, F_HEAD, sel0) ||
+@@ -976,6 +1000,14 @@ void front_draw(App &a, ImVec2 size)
+         } else {
+             th_button_red("PLAY", ImVec2(bw, bh), false, F_HEAD, sel0);
+         }
++        if (vrShown) {
++            ImGui::SameLine(0, gap);
++            const bool vrReady = st.ready == R_READY && !a.run.proc && !busy;
++            const bool vrSelected = a.padConnected && a.frontSel == kVrPlaySelection;
++            if (th_button("PLAY VR", ImVec2(vw, bh), vrReady, F_HEAD, vrSelected) ||
++                (vrReady && padA && vrSelected))
++                play_start(a, g, false, true);
++        }
+         ImGui::SameLine(0, gap);
+         if (th_button("SETTINGS", ImVec2(bw, bh), st.ready != R_NO_PORT, F_HEAD, sel1) ||
+             (nav && st.ready != R_NO_PORT && (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft, false) || (padA && a.frontSel == 1)))) {
+diff --git a/src/gears_settings.cpp b/src/gears_settings.cpp
+index e1dd25b..6544624 100644
+--- a/src/gears_settings.cpp
++++ b/src/gears_settings.cpp
+@@ -2348,7 +2348,9 @@ std::vector<std::string> build_args(Game g, Version ver, const Settings& s, cons
+                                        "--gow3_first_person=true");
+     // GitHub #377: can this start replace binding text (as mouseLook's condition), and which sticks' sliders are on
+     const bool dzBind = (!isG1 || cap_exe(env, "gow1_ini_edits")) && !(g == Game::Gears2 && !useUpdate && !env.g2_disc_ini_edits);
+-    const bool dzLeft = s.i("DeadZoneL") > 0 && !s.b("Mnk"), dzRight = s.i("DeadZoneR") > 0;
++    const bool vrDeadZone = env.vr_stick_dead_zone_percent >= 0;
++    const bool dzLeft = vrDeadZone || (s.i("DeadZoneL") > 0 && !s.b("Mnk"));
++    const bool dzRight = vrDeadZone || s.i("DeadZoneR") > 0;
+     // PS1 873-898: the game's own engine settings through --ue3_ini_edits
+     {
+         const std::string ei = k_engineIni[gi];
+@@ -2424,8 +2426,13 @@ std::vector<std::string> build_args(Game g, Version ver, const Settings& s, cons
+             std::string v = k_shakeValue[sh];
+             if (g == Game::Gears2) ini.push_back("GearCamera.ini|GearGame.GearCamMod_CameraBone|RoadieRunShakyCamDampeningFactor" + v);
+             else if (isG1) ini.push_back("WarCamera.ini|WarfareGame.WarCamMod_CameraBone|RoadieRunShakyCamDampeningFactor" + v);
+-            else if (isG3) { for (const char* pf : { "GearPawn.ini", "GearPawnMP.ini" }) ini.push_back(std::string(pf) + "|GearGame.GearPawn|RoadieRunShakyCamDampeningFactor" + v); }
+-            else { for (const char* pf : { "GearPawn.ini", "GearPawnMP.ini", "GearPawnFFA.ini" }) ini.push_back(std::string(pf) + "|GearGame.GearPawn|RoadieRunShakyCamDampeningFactor" + v); }
++            else {
++                // Some playable pawn classes override the base factor. With Off, zero those entries too.
++                const char* scope = sh == 2 ? "|*|" : "|GearGame.GearPawn|";
++                for (const char* pf : { "GearPawn.ini", "GearPawnMP.ini" })
++                    ini.push_back(std::string(pf) + scope + "RoadieRunShakyCamDampeningFactor" + v);
++                if (!isG3) ini.push_back(std::string("GearPawnFFA.ini") + scope + "RoadieRunShakyCamDampeningFactor" + v);
++            }
+         }
+         const int db = std::max(0, std::min(2, s.i("DeadBodies")));
+         if (avail("DeadBodies") && db > 0) {   // GitHub #306: the corpse count cap (a config property in every game)
+@@ -2461,6 +2468,8 @@ std::vector<std::string> build_args(Game g, Version ver, const Settings& s, cons
+                 else if (isGJ) { zero("aTurn", "1.0", "0.2"); zero("aLookup", "1.0", "0.2"); zero("aLookup", "-1.0", "0.2"); }
+             }
+             if (dzLeft) { zero("aBaseY", "1.0", "0.3"); zero("aBaseY", "-1.0", "0.3"); zero("aStrafe", "1.0", "0.3"); }
++            // Gears 3's inverted pitch has a native dead zone even with its other look axes at zero.
++            if (vrDeadZone && isG3 && !mouseLook) zero("aLookup", "-0.75", "0.3");
+         }
+         if (mouseLook) {
+             const std::string fi = "GearInput.ini|Engine.PlayerInput|~=";
+@@ -2570,8 +2579,14 @@ std::vector<std::string> build_args(Game g, Version ver, const Settings& s, cons
+     // PS1 904-908: stick dead zone, vibration
+     {
+         const int l = std::max(0, std::min(50, s.i("DeadZoneL"))), r = std::max(0, std::min(50, s.i("DeadZoneR")));
+-        if (l > 0) a.push_back("--left_stick_deadzone_percentage=" + fmt_double(l / 100.0));
+-        if (r > 0) a.push_back("--right_stick_deadzone_percentage=" + fmt_double(r / 100.0));
++        if (vrDeadZone) {
++            const std::string fraction = fmt_double(env.vr_stick_dead_zone_percent / 100.0);
++            a.push_back("--left_stick_deadzone_percentage=" + fraction);
++            a.push_back("--right_stick_deadzone_percentage=" + fraction);
++        } else {
++            if (l > 0) a.push_back("--left_stick_deadzone_percentage=" + fmt_double(l / 100.0));
++            if (r > 0) a.push_back("--right_stick_deadzone_percentage=" + fmt_double(r / 100.0));
++        }
+     }
+     if (!env.other_achievements.empty() && cap_rt(env, "xam_other_title_achievements"))   // GitHub #439 (patch 127)
+         a.push_back("--xam_other_title_achievements=" + env.other_achievements);
+diff --git a/src/gears_settings.h b/src/gears_settings.h
+index cb848d5..6abd228 100644
+--- a/src/gears_settings.h
++++ b/src/gears_settings.h
+@@ -68,6 +68,7 @@ struct Environment {
+     // PS1 225 $g2Edits0127: Gears 2's DISC exe has the ini-edits replace form ("'file|section|~=old>new'"). The PS1
+     // checks the disc exe even when the TU6 exe runs, so it is its own field.
+     bool g2_disc_ini_edits = false;
++    int vr_stick_dead_zone_percent = -1;   // -1 delegates to the standard COGBox controls
+     // Graphics cards (PS1 151-153): every card's name; gpu_name = the main one (main_gpu(gpus) gives the PS1's pick;
+     // if gpu_name is empty and gpus is not, main_gpu(gpus) is used).
+     std::vector<std::string> gpus;
+diff --git a/lang/zh-Hans.txt b/lang/zh-Hans.txt
+index fef551c..aa01b6e 100644
+--- a/lang/zh-Hans.txt
++++ b/lang/zh-Hans.txt
+@@ -1636,3 +1636,6 @@ The output device you chose is not plugged in at the moment - the game uses the
+ Ask before closing COGBox = 关闭 COGBox 前询问
+ EXIT, Esc and Start on the library ask "Close COGBox?" first. Off: they close COGBox at once. While a game is running COGBox can't be closed from there either way. = 在游戏库中按 EXIT、Esc 和 Start 会先询问“关闭 COGBox?”。关闭此项: 会立即关闭 COGBox。游戏运行时,无论哪种设置都无法从这里关闭 COGBox。
+ The game allows two local players only. = 该游戏只允许两名本地玩家。
++
++PLAY VR = VR玩
++VR files are missing for this game. = 这款游戏缺少 VR 模组文件。

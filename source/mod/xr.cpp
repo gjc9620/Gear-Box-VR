@@ -8,6 +8,7 @@
 #define XR_USE_GRAPHICS_API_D3D12
 #endif
 #include "camera.hpp"
+#include "recenter_input.hpp"
 #include "vr_resolution.hpp"
 #include <dxgi1_4.h>
 #include <openxr/openxr_platform.h>
@@ -106,9 +107,10 @@ class Presenter {
     XrSpace local_{}, head_{};
     XrEnvironmentBlendMode blend_ = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
     XrTime predicted_{};
-    bool running_{}, frameOpen_{}, originValid_{}, f8Down_{};
+    bool running_{}, frameOpen_{}, originValid_{}, xrFocused_{};
     bool traceStalls_{};
     bool recenterPending_{true};
+    cogboxvr::RecenterInput recenterInput_;
     XrTime referenceChange_{};
     XrVector3f origin_{};
     float yaw_{};
@@ -240,6 +242,7 @@ class Presenter {
             if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
                 const auto state = reinterpret_cast<const XrEventDataSessionStateChanged&>(event).state;
                 VrLog("OpenXR session state %d", int(state));
+                xrFocused_ = state == XR_SESSION_STATE_FOCUSED;
                 if (state == XR_SESSION_STATE_READY && !running_) {
                     XrSessionBeginInfo begin{XR_TYPE_SESSION_BEGIN_INFO};
                     begin.primaryViewConfigurationType = stereo;
@@ -675,9 +678,10 @@ public:
         previousBegin_=now;
         poll();
         if (!running_) return false;
-        const bool down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
-        if (down && !f8Down_) recenterPending_ = true;
-        f8Down_ = down;
+        if (recenterInput_.Poll(xrFocused_)) {
+            recenterPending_ = true;
+            VrLog("OpenXR manual recenter requested");
+        }
         if (!beginPair()) return false;
         eyes[0] = cameraEye(0);
         eyes[1] = cameraEye(1);

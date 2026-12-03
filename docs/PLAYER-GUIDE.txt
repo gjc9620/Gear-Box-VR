@@ -1,7 +1,13 @@
-CogBoxVR 0.6.0 — Gears of War 2, Gears of War 3 and Gears of War: Judgment
+CogBoxVR — Gears of War 2, Gears of War 3 and Gears of War: Judgment
 Windows x64 • COGBox 0.6.9 • Direct3D 12 • OpenXR
 
 ENGLISH
+
+The steps below install the downloadable v0.6.0 player ZIP. The newer launcher and renderer can be built from the source repository and installed into that profile. See launcher/README.md in the repository.
+
+After upgrading the launcher, open the VR profile's CogBox.exe, select a supported game and choose PLAY VR beside Play. In CogBoxVR.ini, the [VR] setting StickDeadZonePercent is shared by both thumbsticks in all three games. The upgrade adds 1 (1%) if the setting is missing. Use a whole number from 0 to 50. Set it to 0 for no dead zone and restart the game after saving. The upgrade also turns off the roadie-run camera shake in the three games. You can change it in each game's COGBox settings.
+
+With the 0.6.1 renderer, look forward and press F8, click both thumbsticks together on one controller, or hold Q and E together with the game window focused. Release one of the buttons before repeating a combination. The campaign HUD and playable dialogue use a plane aligned with the original game camera. PanelDistanceMeters still controls the separate movie and flat menu panel.
 
 Install and play
 
@@ -56,6 +62,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Install.ps1" -SourceR
 Use -Game 2, -Game 3 or -Game Judgment to install a single title. The default installs every title with registered game data and its matching update. Use -Destination to choose a new VR folder. Use -CheckOnly to check the official game packages and their data paths. Start the original CogBox.exe to play the ordinary screen version.
 
 中文
+
+下方步骤安装可直接下载的 v0.6.0 玩家包。可在此基础上编译并安装更新的启动器和渲染器，具体步骤见仓库里的 launcher/README.md。
+
+升级启动器后，打开 VR 目录里的 CogBox.exe，选中游戏封面，在「开始游戏」旁点「VR玩」。在 CogBoxVR.ini 的 [VR] 中，StickDeadZonePercent 是三作左右摇杆共用的死区。升级时如果没有该设置，会加入 1（1%）。可填 0 到 50 的整数，0 表示无死区，保存后重启游戏。升级也会关闭三作奔跑时的镜头晃动，可以在各作的 COGBox 设置里调回。
+
+使用 0.6.1 渲染器时，面向正前方按 F8、同时按下同一手柄的左右摇杆，或在游戏窗口有焦点时同时按住 Q 和 E，即可重置视角。组合键松开其中一个后可再次触发。战斗 HUD 和可操作时的对白投影到随原有游戏相机定位的平面上。过场影片和普通菜单仍使用独立的平面距离设置 PanelDistanceMeters。
 
 安装与启动
 

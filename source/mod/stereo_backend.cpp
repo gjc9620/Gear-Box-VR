@@ -8,6 +8,7 @@
 #include "native_resolution.hpp"
 #include "vr_resolution.hpp"
 #include "game_hud.hpp"
+#include "native_canvas.hpp"
 #include <wrl/client.h>
 #include <algorithm>
 #include <array>
@@ -81,6 +82,23 @@ class StereoBackend final : public Backend {
     std::vector<uint64_t> shaderIds_;
     std::vector<uint8_t> finalColor_;
     std::vector<cogboxvr::CanvasInput> hudPipeline_, hudTextures_;
+    struct CanvasProgram { int position{-1}; bool basicArt{}; };
+    std::vector<CanvasProgram> canvasPrograms_;
+    struct CanvasIndexRange { uint8_t count{}, vertices{}; };
+    std::vector<CanvasIndexRange> canvasIndexRanges_;
+    cogboxvr::CanvasQuadCache canvasQuads_;
+    enum class DotTexture : uint8_t { Other, Candidate256, Verified, Different };
+    std::vector<DotTexture> dotTextures_;
+    uint32_t dotGuestAddress_{UINT32_MAX};
+    bool scratchContainsDot_{};
+    struct PrimaryReticle { uint64_t frame{}; PipelineHandle pipeline{}; TextureHandle texture{}; };
+    PrimaryReticle precedingReticle_{};
+    std::array<uint32_t,64> hudSystem_{};
+    uint32_t hudSystemBytes_{}, hudFetch_[2]{};
+    bool hudSystemShared_{};
+    std::array<std::array<cogboxvr::HudPlaneMap,2>,2> hudMaps_{};
+    uint64_t hudMapFrame_{}, lastAimPlaneLog_{}, lastDotLog_{}, lastPlaneFallbackLog_{};
+    float hudMapAspect_{};
     cogboxvr::CanvasInput boundHudTexture_{};
     struct DrawMaterial { uint64_t vs{}, ps{}; unsigned flags{}; };
     std::vector<DrawMaterial> drawMaterials_;
@@ -108,6 +126,7 @@ class StereoBackend final : public Backend {
     VrEye eyes_[2]{};
     CameraFrustum coverage_{};
     std::vector<uint8_t> vs_;
+    uint32_t lowVsBytes_{};
     std::array<float,16> sourceMatrix_{};
     std::array<std::array<float,16>,2> eyeMatrices_{};
     bool hasMatrix_{}, cachedMatrix_{}, cachedPerspective_{};
@@ -149,15 +168,51 @@ class StereoBackend final : public Backend {
     }
     struct DrawRaster {
         StereoBackend* stereo;
+        bool restoreFloat{}, restoreSystem{};
         ~DrawRaster() {
             if (!stereo) return;
-            for (auto* backend : {stereo->l_.get(),stereo->r_.get()}) {
+            for (int i=0;i<2;++i) {
+                auto* backend=i ? stereo->r_.get() : stereo->l_.get();
+                if (restoreSystem) {
+                    if (stereo->hudSystemShared_) backend->SetConstantsBoth(kCbSystem,stereo->hudSystem_.data(),stereo->hudSystemBytes_);
+                    else backend->SetConstants(ShaderStage::kVertex,kCbSystem,stereo->hudSystem_.data(),stereo->hudSystemBytes_);
+                }
+                if (restoreFloat) {
+                    const auto bytes=uint32_t(stereo->vs_.size());
+                    if (stereo->camera_) {
+                        constexpr uint32_t prefix=sizeof(stereo->sourceMatrix_);
+                        backend->SetConstantsSplit(ShaderStage::kVertex,kCbFloat,stereo->eyeMatrices_[i].data(),prefix,
+                                                   stereo->vs_.data()+prefix,bytes-prefix);
+                    } else backend->SetConstants(ShaderStage::kVertex,kCbFloat,stereo->vs_.data(),bytes);
+                }
                 backend->SetViewport(stereo->viewport_);
                 backend->SetScissor(stereo->scissor_);
             }
         }
     };
-    [[nodiscard]] DrawRaster prepareDraw(uint32_t elements, bool scopeMesh = false) {
+    // Some callers compact a constant bank into two adjacent spans. Capture
+    // only the vertex-system bytes and the one fetch descriptor these known
+    // shaders read. The normal game draw still receives the entire bank.
+    void rememberCanvasBank(uint32_t slot,const void* a,uint32_t an,const void* b=nullptr,uint32_t bn=0) {
+        if (slot!=kCbSystem && slot!=kCbFetch) return;
+        const uint64_t length=uint64_t(an)+bn;
+        const auto copyRange=[&](uint32_t offset,uint8_t* dst,uint32_t bytes) {
+            const uint32_t first=offset<an ? std::min(bytes,an-offset) : 0;
+            if (first) std::memcpy(dst,static_cast<const uint8_t*>(a)+offset,first);
+            if (first<bytes) std::memcpy(dst+first,static_cast<const uint8_t*>(b)+(offset+first-an),bytes-first);
+        };
+        if (slot==kCbSystem) {
+            hudSystemBytes_=length>=12*sizeof(uint32_t) && length<=sizeof(hudSystem_) ? uint32_t(length) : 0;
+            if (hudSystemBytes_) copyRange(0,reinterpret_cast<uint8_t*>(hudSystem_.data()),hudSystemBytes_);
+        } else {
+            constexpr uint32_t byteOffset=190*sizeof(uint32_t); // CB3[47].zw
+            if (length>=byteOffset+sizeof(hudFetch_)) copyRange(byteOffset,reinterpret_cast<uint8_t*>(hudFetch_),sizeof(hudFetch_));
+            else hudFetch_[0]=hudFetch_[1]=0;
+        }
+    }
+    [[nodiscard]] DrawRaster prepareDraw(uint32_t elements, bool scopeMesh=false,
+                                         const uint32_t* indices=nullptr,bool indicesAvailable=true,uint32_t vertexRange=0) {
+        const auto preceding=std::exchange(precedingReticle_,PrimaryReticle{});
         beginFrame();
         if (bankDirty_ && !vs_.empty()) {
             camera_ = false;
@@ -241,6 +296,69 @@ class StereoBackend final : public Backend {
         if (firstMenuColor) menuColorFrame_ = frameId_;
         if (!cogboxvr::HudDraw(requirement,boundHudTexture_,elements,firstMenuColor)) return {nullptr};
         const bool log = traceHud_ && (!lastHudLog_ || frameId_ >= lastHudLog_+30);
+        const auto& program=canvasPrograms_[boundPipeline_];
+        const uint32_t pos=uint32_t(std::max(0,program.position))*16;
+        const uint32_t end=pos+sizeof(cogboxvr::CanvasMatrix);
+        cogboxvr::CanvasCoordinates canvas;
+        if (!frameOptical_ && program.position>=0 && hudSystemBytes_ && lowVsBytes_>=end &&
+            canvas.read(vs_.data()+pos,hudSystem_.data())) {
+            const float aspect=viewport_.width/viewport_.height;
+            bool aim=false;
+            auto dot=cogboxvr::DotArt::None;
+            if (program.basicArt && boundHudTexture_==cogboxvr::CanvasInput::SquareBC3 &&
+                indicesAvailable && hudSystemBytes_>=22*sizeof(uint32_t)) {
+                if (hudFetch_[1]&0x80000000u) canvasQuads_.directLists(l_->Stats().submits,r_->Stats().submits);
+                const auto art=firstTexture_<dotTextures_.size() ? dotTextures_[firstTexture_] : DotTexture::Other;
+                const bool companion=preceding.frame==frameId_ && preceding.pipeline==boundPipeline_ &&
+                    preceding.texture!=firstTexture_;
+                if (elements==6 && art==DotTexture::Verified) dot=cogboxvr::DotArt::Verified;
+                else if (elements==6 && art==DotTexture::Candidate256 && companion) dot=cogboxvr::DotArt::Companion;
+                const auto n=vertexRange ? vertexRange : elements;
+                aim=canvasQuads_.centered(canvas,hudSystem_.data(),hudFetch_[0],hudFetch_[1],indices,n,dot,aspect);
+                if (!aim && dot==cogboxvr::DotArt::Companion)
+                    aim=canvasQuads_.centered(canvas,hudSystem_.data(),hudFetch_[0],hudFetch_[1],indices,n);
+                if (aim && elements==24 && art!=DotTexture::Other && program.position==6)
+                    precedingReticle_={frameId_,boundPipeline_,firstTexture_};
+            }
+            if (hudMapFrame_!=frameId_ || hudMapAspect_!=aspect) {
+                for (int ray=0;ray<2;++ray)
+                    for (int i=0;i<2;++i) hudMaps_[ray][i]=cogboxvr::MakeHudPlaneMap(eyes_[i],hudScale_,2.f,ray!=0,aspect);
+                hudMapFrame_=frameId_; hudMapAspect_=aspect;
+            }
+            const auto flags=hudSystem_[0];
+            for (int i=0;i<2;++i) {
+                auto* backend=i ? r_.get() : l_.get();
+                if (canvas.canonicalizeFlags) {
+                    // Native SetConstantsBoth can make the pixel CB point to
+                    // the vertex CB. Detach first; the PS must keep its flags.
+                    if (hudSystemShared_) backend->SetConstants(ShaderStage::kPixel,kCbSystem,hudSystem_.data(),hudSystemBytes_);
+                    hudSystem_[0]=(flags&~7u)|1u;
+                    backend->SetConstants(ShaderStage::kVertex,kCbSystem,hudSystem_.data(),hudSystemBytes_);
+                    hudSystem_[0]=flags;
+                }
+                const auto& map=hudMaps_[aim?1:0][i];
+                const auto matrix=canvas.project(map);
+                std::array<uint8_t,10*16> prefix{}; // highest known position matrix is c6..c9
+                std::memcpy(prefix.data(),vs_.data(),pos);
+                std::memcpy(prefix.data()+pos,matrix.data(),sizeof(matrix));
+                backend->SetConstantsSplit(ShaderStage::kVertex,kCbFloat,prefix.data(),end,vs_.data()+end,uint32_t(vs_.size()-end));
+                backend->SetScissor(cogboxvr::HudPlaneClip(map,viewport_,scissor_));
+            }
+            const bool logDot=dot!=cogboxvr::DotArt::None && traceHud_ && (!lastDotLog_ || frameId_>=lastDotLog_+60);
+            if (log || logDot || (aim && traceHud_ && (!lastAimPlaneLog_ || frameId_>=lastAimPlaneLog_+60))) {
+                VrLog("Gameplay Canvas plane frame=%llu pipe=%u c%d scale=%.3f aimRay=%d flags=%X indices=%u dotArt=%u",
+                      frameId_,boundPipeline_,program.position,hudScale_,aim,flags,elements,unsigned(dot));
+                lastHudLog_=frameId_;
+                if (aim) lastAimPlaneLog_=frameId_;
+                if (logDot) lastDotLog_=frameId_;
+            }
+            return {this,true,canvas.canonicalizeFlags};
+        }
+        if (!frameOptical_ && traceHud_ && (!lastPlaneFallbackLog_ || frameId_>=lastPlaneFallbackLog_+120)) {
+            VrLog("Gameplay Canvas viewport fallback frame=%llu pipe=%u c%d lowBytes=%u systemBytes=%u flags=%X",
+                  frameId_,boundPipeline_,program.position,lowVsBytes_,hudSystemBytes_,hudSystem_[0]);
+            lastPlaneFallbackLog_=frameId_;
+        }
         for (int i=0; i<2; ++i) {
             auto* backend = i ? r_.get() : l_.get();
             const VrEye nativeCanvas{{{0,0,0,1},{}},{-.7853982f,.7853982f,.7853982f,-.7853982f}};
@@ -391,12 +509,17 @@ public:
         if (finalColor_.size() <= a) finalColor_.resize(size_t(a)+1);
         if (hudTextures_.size() <= a) hudTextures_.resize(size_t(a)+1);
         hudTextures_[a] = cogboxvr::HudTexture(d);
+        if (dotTextures_.size()<=a) dotTextures_.resize(size_t(a)+1);
+        dotTextures_[a]=hudTextures_[a]==cogboxvr::CanvasInput::SquareBC3 && d.width==256
+            ? DotTexture::Candidate256 : DotTexture::Other;
         finalColor_[a] = d.debug_name && d.format == Format::kR8G8B8A8Unorm &&
                          std::string_view(d.debug_name).ends_with(" base 720 pitch 1280");
         return textures_.associate(a,b);
     }
     void DestroyTexture(TextureHandle t) override {
         l_->DestroyTexture(t); r_->DestroyTexture(textures_.lookup(t)); textures_.erase(t);
+        if (t<dotTextures_.size()) dotTextures_[t]=DotTexture::Other;
+        if (precedingReticle_.texture==t) precedingReticle_={};
     }
     TextureHandle ImportTexture(void* raw, Format f, uint32_t state) override {
         if (!raw || f != Format::kR10G10B10A2Unorm || import_ || outputReleased_) return 0;
@@ -482,6 +605,10 @@ public:
             const uint64_t vs = d.vs < shaderIds_.size() ? shaderIds_[d.vs] : 0;
             const uint64_t ps = d.ps < shaderIds_.size() ? shaderIds_[d.ps] : 0;
             hudPipeline_[h] = cogboxvr::HudPipelineInput(d,vs,ps);
+            if (canvasPrograms_.size()<=h) canvasPrograms_.resize(size_t(h)+1);
+            canvasPrograms_[h]={cogboxvr::CanvasPositionRegister(vs),
+                hudPipeline_[h]==cogboxvr::CanvasInput::Gears2Canvas ||
+                (vs==0x2353936a9bc318b7 && hudPipeline_[h]==cogboxvr::CanvasInput::Unrestricted)};
             if (scopeOverlayPipelines_.size()<=h) scopeOverlayPipelines_.resize(size_t(h)+1);
             const auto& blend=d.color_blend[0];
             const bool additive=d.color_count==1 && blend.enable && blend.op==BlendOp::kAdd &&
@@ -532,6 +659,10 @@ public:
     uint64_t WarmJobsLeft() override { return l_->WarmJobsLeft() + r_->WarmJobsLeft(); }
     void SavePipelinesNow() override { l_->SavePipelinesNow(); r_->SavePipelinesNow(); }
     void UploadGuestMemory(uint32_t addr, const void* src, uint32_t len) override {
+        canvasQuads_.upload(false,addr,src,len);
+        if (dotGuestAddress_!=UINT32_MAX && uint64_t(addr)<uint64_t(dotGuestAddress_)+65536 &&
+            uint64_t(dotGuestAddress_)<uint64_t(addr)+len) dotGuestAddress_=UINT32_MAX;
+        if (len==65536 && cogboxvr::IsLancerDotData(src,len,true)) dotGuestAddress_=addr;
         l_->UploadGuestMemory(addr,src,len); r_->UploadGuestMemory(addr,src,len);
     }
     uint32_t UploadTransient(const void* src, uint32_t bytes) override {
@@ -545,8 +676,11 @@ public:
         const auto right = r_->UploadTransient(src,bytes);
         if (left == right && left != UINT32_MAX) {
             ++directHits_;
+            if (cogboxvr::CanvasQuadCache::smallUpload(bytes)) canvasQuads_.directLists(l_->Stats().submits,r_->Stats().submits);
+            canvasQuads_.upload(true,left,src,bytes);
             return left;
         }
+        canvasQuads_.forgetDirect();
         // The game places one byte offset in its fetch constants. Return it
         // only when both independent rings contain these bytes at that offset.
         // Small divergences (typically different constant uploads) are cheap
@@ -601,8 +735,11 @@ public:
         l_->SetPipeline(h); r_->SetPipeline(pipelines_.lookup(h));
     }
     void SetConstants(ShaderStage stage,uint32_t slot,const void* data,uint32_t n) override {
+        if (stage==ShaderStage::kVertex) rememberCanvasBank(slot,data,n);
+        if (stage==ShaderStage::kPixel && slot==kCbSystem) hudSystemShared_=false;
         if (stage == ShaderStage::kVertex && slot == kCbFloat) {
             vs_.resize(n);
+            lowVsBytes_=n;
             if (n) std::memcpy(vs_.data(),data,n);
             hasMatrix_ = n >= 16*sizeof(float);
             bankDirty_ = true; camera_ = false;
@@ -612,10 +749,13 @@ public:
     }
     void SetConstantsSplit(ShaderStage stage,uint32_t slot,const void* a,uint32_t an,
                            const void* b,uint32_t bn) override {
+        if (stage==ShaderStage::kVertex) rememberCanvasBank(slot,a,an,b,bn);
+        if (stage==ShaderStage::kPixel && slot==kCbSystem) hudSystemShared_=false;
         if (stage != ShaderStage::kVertex || slot != kCbFloat) {
             l_->SetConstantsSplit(stage,slot,a,an,b,bn); r_->SetConstantsSplit(stage,slot,a,an,b,bn); return;
         }
         vs_.resize(size_t(an)+bn);
+        lowVsBytes_=an;
         if (an) std::memcpy(vs_.data(),a,an);
         if (bn) std::memcpy(vs_.data()+an,b,bn);
         hasMatrix_ = an >= 16*sizeof(float);
@@ -623,6 +763,8 @@ public:
     }
     void SetConstantsBoth(uint32_t slot,const void* data,uint32_t n) override {
         if (slot == kCbFloat) { Backend::SetConstantsBoth(slot,data,n); return; }
+        rememberCanvasBank(slot,data,n);
+        if (slot==kCbSystem) hudSystemShared_=true;
         l_->SetConstantsBoth(slot,data,n); r_->SetConstantsBoth(slot,data,n);
     }
     void SetTextures(const TextureView* views,const SamplerDesc* samplers,uint32_t n,uint32_t ns) override {
@@ -656,14 +798,18 @@ public:
     }
     void UploadTexture(TextureHandle t,uint32_t mip,uint32_t layer,const void* data,uint32_t bytes,
                        uint32_t rows,uint32_t slices) override {
+        if (!mip && !layer && t<dotTextures_.size() && dotTextures_[t]!=DotTexture::Other)
+            dotTextures_[t]=(bytes==1024 && rows==64 && slices==1)
+                ? (cogboxvr::IsLancerDotData(data,65536,false) ? DotTexture::Verified : DotTexture::Different)
+                : DotTexture::Candidate256;
         l_->UploadTexture(t,mip,layer,data,bytes,rows,slices);
         r_->UploadTexture(textures_.lookup(t),mip,layer,data,bytes,rows,slices);
     }
     void Draw(uint32_t n) override { auto raster=prepareDraw(n); l_->Draw(n); r_->Draw(n); }
-    void DrawIndexed(const uint32_t* p,uint32_t n) override { auto raster=prepareDraw(n,IsScopeMesh(p,n)); l_->DrawIndexed(p,n); r_->DrawIndexed(p,n); }
+    void DrawIndexed(const uint32_t* p,uint32_t n) override { auto raster=prepareDraw(n,IsScopeMesh(p,n),p,p!=nullptr); l_->DrawIndexed(p,n); r_->DrawIndexed(p,n); }
     uint64_t DrawIndexedKeep(const uint32_t* p,uint32_t n) override {
         if (!indexRing_) { DrawIndexed(p,n); return UINT64_MAX; }
-        auto raster=prepareDraw(n,IsScopeMesh(p,n));
+        auto raster=prepareDraw(n,IsScopeMesh(p,n),p,p!=nullptr);
         const auto left=l_->DrawIndexedKeep(p,n);
         const auto right=r_->DrawIndexedKeep(p,n);
         return indexRing_->remember(p,n,left,right,l_->Stats().submits,r_->Stats().submits);
@@ -673,7 +819,8 @@ public:
         const auto& left=l_->Stats();
         const auto right=r_->Stats().submits;
         if (!indexRing_->valid(token,n,left.submits,right) || statsFor(left,right).submits!=list) return false;
-        auto raster=prepareDraw(n,IsScopeMesh(indexRing_->data(token),n));
+        const auto* indices=indexRing_->data(token);
+        auto raster=prepareDraw(n,IsScopeMesh(indices,n),indices);
         indexRing_->draw(*l_,*r_,token);
         return true;
     }
@@ -685,6 +832,7 @@ public:
         if (activeFrame_) VrCancelFrame();
         triedFrame_ = activeFrame_ = scene_ = camera_ = outputReleased_ = false;
         scopeEvidence_.nextFrame();
+        canvasQuads_.clear();
         bankDirty_ = true; geometryDraws_ = 0; frameOptical_ = false; ++frameId_;
         desktop_.Reset();
         l_->NextFrame(); r_->NextFrame();
@@ -698,14 +846,27 @@ public:
             if (scopeIndices_.size()<=l) scopeIndices_.resize(size_t(l)+1);
             scopeIndices_[l]=1;
         }
+        if (a && n>=3 && n<=96) {
+            uint32_t used=0;
+            for (uint32_t i=0;i<n && a[i]<32;++i) {
+                used|=1u<<a[i];
+                if (i+1==n && (used&(used+1))==0) {
+                    if (canvasIndexRanges_.size()<=l) canvasIndexRanges_.resize(size_t(l)+1);
+                    canvasIndexRanges_[l]={uint8_t(n),uint8_t(std::popcount(used))};
+                }
+            }
+        }
         return indices_.associate(l,r);
     }
     void ReleaseIndexBuffer(BufferHandle h) override {
         l_->ReleaseIndexBuffer(h); r_->ReleaseIndexBuffer(indices_.lookup(h)); indices_.erase(h);
         if (h<scopeIndices_.size()) scopeIndices_[h]=0;
+        if (h<canvasIndexRanges_.size()) canvasIndexRanges_[h]={};
     }
     void DrawIndexedBuffer(BufferHandle h,uint32_t n) override {
-        auto raster=prepareDraw(n,h<scopeIndices_.size() && scopeIndices_[h]); l_->DrawIndexedBuffer(h,n); r_->DrawIndexedBuffer(indices_.lookup(h),n);
+        const auto range=h<canvasIndexRanges_.size() ? canvasIndexRanges_[h] : CanvasIndexRange{};
+        auto raster=prepareDraw(n,h<scopeIndices_.size() && scopeIndices_[h],nullptr,range.count==n,range.vertices);
+        l_->DrawIndexedBuffer(h,n); r_->DrawIndexedBuffer(indices_.lookup(h),n);
     }
     // The game sees one set of CPU-visible feedback (queries, memexports and
     // texture readbacks). Every eye's GPU-internal guest mirror remains private.
@@ -715,6 +876,12 @@ public:
     void* OcclusionCompletionEvent(OcclusionHandle h) override { return l_->OcclusionCompletionEvent(h); }
     void ReleaseOcclusionQuery(OcclusionHandle h) override { l_->ReleaseOcclusionQuery(h); }
     void Dispatch(PipelineHandle pipeline,const ComputeBindings& in,uint32_t x,uint32_t y,uint32_t z) override {
+        if (in.scratch_u0) {
+            const auto& k=in.constants;
+            scratchContainsDot_=dotGuestAddress_!=UINT32_MAX && in.guest_t3 && in.constant_count==12 &&
+                x==8 && y==8 && z==1 && k[0]==dotGuestAddress_ && k[1]==64 && !k[2] && !k[3] &&
+                k[4]==64 && k[5]==64 && k[6]==4 && k[7]==1 && k[8]==1 && k[9]==1024;
+        }
         ComputeBindings b = in;
         for (auto& t : b.srv) t = textures_.lookup(t);
         b.uav_texture = textures_.lookup(b.uav_texture);
@@ -737,12 +904,16 @@ public:
     ReadbackHandle ReadbackTexture(TextureHandle t,const Rect& rect) override { return l_->ReadbackTexture(t,rect); }
     ReadbackHandle ReadbackGuest(uint32_t address,uint32_t size) override { return l_->ReadbackGuest(address,size); }
     bool PrepareScratchFor(TextureHandle t,uint32_t mip,uint32_t layer,uint32_t& pitch,uint32_t& rows) override {
+        scratchContainsDot_=false;
         uint32_t rp{},rr{};
         const bool a = l_->PrepareScratchFor(t,mip,layer,pitch,rows);
         const bool b = r_->PrepareScratchFor(textures_.lookup(t),mip,layer,rp,rr);
         return a && b && rp==pitch && rr==rows;
     }
     void CopyScratchToTexture(TextureHandle t,uint32_t mip,uint32_t layer) override {
+        if (!mip && !layer && t<dotTextures_.size() && dotTextures_[t]!=DotTexture::Other)
+            dotTextures_[t]=scratchContainsDot_ ? DotTexture::Verified : DotTexture::Candidate256;
+        scratchContainsDot_=false;
         l_->CopyScratchToTexture(t,mip,layer); r_->CopyScratchToTexture(textures_.lookup(t),mip,layer);
     }
     uint64_t TextureLoadDrops() const override { return l_->TextureLoadDrops()+r_->TextureLoadDrops(); }
