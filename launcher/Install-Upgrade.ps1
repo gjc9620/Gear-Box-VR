@@ -70,7 +70,7 @@ foreach ($source in $copies.Values) {
 }
 
 $iniFiles = [ordered]@{}
-$iniFiles['CogBoxVR.ini'] = Set-IniValue ([IO.File]::ReadAllText((Join-Path $profilePath 'CogBoxVR.ini'))) VR StickDeadZonePercent 1 -KeepExisting
+$iniFiles['CogBoxVR.ini'] = Set-IniValue ([IO.File]::ReadAllText((Join-Path $profilePath 'CogBoxVR.ini'))) VR StickDeadZonePercent 3 -KeepExisting
 $settings = [IO.File]::ReadAllText((Join-Path $profilePath 'settings.ini'))
 foreach ($game in 'Gears2', 'Gears3', 'Judgment') {
     $settings = Set-IniValue $settings $game Shake 2

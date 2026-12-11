@@ -1,12 +1,12 @@
 # Gear Box VR
 
-Gear Box VR is an unofficial OpenXR mod for the native Direct3D 12 ports in **COGBox 0.6.9**. It adds stereoscopic rendering and head tracking to the campaigns of Gears of War 2, Gears of War 3, and Gears of War: Judgment. Use your regular gamepad or keyboard and mouse for movement and aiming. [简体中文安装说明](#简体中文)
+Gear Box VR is an unofficial OpenXR mod for the native Direct3D 12 ports in **COGBox 0.6.9**. It adds stereoscopic rendering and head tracking to the campaigns of Gears of War 2, Gears of War 3, and Gears of War: Judgment. Both eyes render the same game frame. Use a regular gamepad or keyboard and mouse for movement and aiming. VR motion controllers are unsupported. [简体中文安装说明](#简体中文)
 
 **[Download the v0.6.0 player ZIP](https://github.com/gjc9620/Gear-Box-VR/releases/download/v0.6.0/CogBoxVR-0.6.0-Gears2-Gears3-Judgment-COGBox-0.6.9.zip)** · [All releases and checksums](https://github.com/gjc9620/Gear-Box-VR/releases)
 
 ### Latest source update
 
-All three supported games gain a **PLAY VR** button in the library. The upgrade adds a shared 1% thumbstick dead zone when no value is set and turns off the roadie-run camera shake. The 0.6.1 renderer brings the campaign HUD closer to the centre, projects gameplay subtitles at a consistent stereo depth, and adds **L3 + R3** and **Q + E** as recenter shortcuts alongside **F8**. The v0.6.0 player ZIP uses the `.cmd` shortcuts. Apply the source upgrade to an existing v0.6.0 VR profile to use these newer changes. [Build and upgrade instructions](launcher/README.md)
+All three supported games gain a **PLAY VR** button in the library. The upgrade adds a shared 3% thumbstick dead zone when no value is set and turns off the roadie-run camera shake. The updated renderer brings the campaign HUD closer to the centre, projects gameplay subtitles at a consistent stereo depth, and adds **L3 + R3** and **Q + E** as recenter shortcuts alongside **F8**. In Gears 3, shadows and sun shafts use the current eye's view so they stay closer to the scene as you turn your head. The v0.6.0 player ZIP uses the `.cmd` shortcuts. Apply the source upgrade to an existing v0.6.0 VR profile to use these newer changes. [Build and upgrade instructions](launcher/README.md)
 
 | Xbox 360 game | Required title update | VR shortcut |
 | --- | --- | --- |
@@ -40,11 +40,11 @@ COGBox is a separate project by Shagg88 and contributors. This repository distri
 
 ## 简体中文
 
-Gear Box VR 是适用于 **COGBox 0.6.9** 的非官方 OpenXR 模组，为《战争机器 2》《战争机器 3》和《战争机器：审判》的战役增加双眼立体画面和头部追踪。移动和瞄准仍使用游戏原有的手柄或键鼠操作。请准备 64 位 Windows、支持 Direct3D 12 的显卡，以及已启用 OpenXR 的 PC VR 头显。新装系统还需安装 [微软 Visual C++ v14 x64 运行库](https://aka.ms/vc14/vc_redist.x64.exe)。
+Gear Box VR 是适用于 **COGBox 0.6.9** 的非官方 OpenXR 模组，为《战争机器 2》《战争机器 3》和《战争机器：审判》的战役增加双眼立体画面和头部追踪。左右眼渲染同一个游戏帧。移动和瞄准使用普通手柄或键鼠，暂不支持 VR 体感控制器。请准备 64 位 Windows、支持 Direct3D 12 的显卡，以及已启用 OpenXR 的 PC VR 头显。新装系统还需安装 [微软 Visual C++ v14 x64 运行库](https://aka.ms/vc14/vc_redist.x64.exe)。
 
 ### 最新源码更新
 
-三作的封面页都新增了「**VR玩**」按钮。升级后默认使用 **1% 摇杆死区**，并关闭奔跑时的镜头晃动。0.6.1 渲染器把战斗 HUD 移近视野中央，修正可操作时对白字幕的双眼汇聚，并增加 **L3＋R3**、**Q＋E** 两种回中快捷键，也可以继续按 **F8**。下面的 v0.6.0 下载包通过 `.cmd` 启动。想用新功能，可以在现有 VR 目录上安装源码构建的升级。[编译和升级说明](launcher/README.md#中文)
+三作的封面页都新增了「**VR玩**」按钮。升级后默认使用 **3% 摇杆死区**，并关闭奔跑时的镜头晃动。新版渲染器把战斗 HUD 移近视野中央，修正可操作时对白字幕的双眼汇聚，并增加 **L3＋R3**、**Q＋E** 两种回中快捷键，也可以继续按 **F8**。三代的阴影和阳光光柱会按每只眼的视角计算，减轻转头时相对于场景的滑动。下面的 v0.6.0 下载包通过 `.cmd` 启动。想用新功能，可以在现有 VR 目录上安装源码构建的升级。[编译和升级说明](launcher/README.md#中文)
 
 ### 为什么没有做初代？
 

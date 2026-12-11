@@ -20,9 +20,9 @@ inline uint64_t HudShaderId(const void* code, size_t bytes) {
     return id;
 }
 
-enum class CanvasInput : uint8_t { None, Unrestricted, Gears2Canvas, Gears3MenuColor, Letterbox, GlyphPage, SquareBC1, HighlightBC3, SquareBC3 };
+enum class CanvasInput : uint8_t { None, Unrestricted, Gears2Canvas, Gears3MenuColor, Letterbox, GlyphPage, SquareBC1, HighlightBC3, SquareBC3, SmallSquareBC3, Gears3TacCom, ActiveRounds };
 
-inline CanvasInput HudPipelineInput(const gpu::GraphicsPipelineDesc& desc, uint64_t vs, uint64_t ps) {
+inline CanvasInput HudPipelineInput(const gpu::GraphicsPipelineDesc& desc, uint64_t vs, uint64_t ps,bool gears3=false) {
     const auto& blend = desc.color_blend[0];
     if (desc.color_count != 1 || desc.samples != 1 || !desc.color_write_masks[0] ||
         desc.color_formats[0] != gpu::Format::kR8G8B8A8Unorm || desc.depth_enable || desc.stencil_enable ||
@@ -30,6 +30,14 @@ inline CanvasInput HudPipelineInput(const gpu::GraphicsPipelineDesc& desc, uint6
     // Destination-color modulation includes the full-screen G3 pause dimmer.
     if (blend.src != gpu::BlendFactor::kSrcAlpha || blend.dst != gpu::BlendFactor::kInvSrcAlpha)
         return CanvasInput::None;
+    // G3 and Judgment use 2E88B37100D9D0CE / 3A795B52038F5F99 for the active rounds.
+    if (vs==0x3a48a5d20ac178a6 && (ps==0x7b021a55472f3d73 || ps==0xc1a36c6705deebed))
+        return CanvasInput::ActiveRounds;
+    if (vs==0x64e91a614738df85 && (ps==0x111039410cf5fc83 || ps==0xd37190861555230e))
+        return CanvasInput::ActiveRounds;
+    // Hanover Tac-Com draws use 2E88B37100D9D0CE / FAD505D53CAE6488.
+    if (gears3 && vs==0x3a48a5d20ac178a6 && (ps==0xc5a3deaf40ef1164 || ps==0x3860f89a593862f1))
+        return CanvasInput::Gears3TacCom;
     if (vs == 0xf64e37ff1ec8b042 && (ps == 0xdddf68198aef82e2 || ps == 0x258c2eb0ed4dd7c9))
         return CanvasInput::Gears2Canvas; // G2 basic Canvas A9AC71DCCCEAEBE4
     if (vs == 0x64e91a614738df85) {
@@ -57,6 +65,8 @@ inline CanvasInput HudPipelineInput(const gpu::GraphicsPipelineDesc& desc, uint6
 }
 
 inline CanvasInput HudTexture(const gpu::TextureDesc& d) {
+    if (d.dimension==gpu::TextureDimension::k2D && d.depth_or_layers==1 &&
+        d.format==gpu::Format::kBC1 && d.width==128 && d.height==128) return CanvasInput::Gears3TacCom;
     if (d.dimension != gpu::TextureDimension::k2D || d.mips != 1 || d.depth_or_layers != 1) return CanvasInput::None;
     if (d.format == gpu::Format::kR8Unorm && d.width == d.height && d.width >= 128)
         return CanvasInput::GlyphPage;
@@ -64,12 +74,14 @@ inline CanvasInput HudTexture(const gpu::TextureDesc& d) {
     if (d.format == gpu::Format::kBC3) {
         if (d.width == 2048 && d.height == 256) return CanvasInput::Letterbox;
         if (d.width == 512 && d.height == 32) return CanvasInput::HighlightBC3;
+        if (d.width == 128 && d.height == 128) return CanvasInput::SmallSquareBC3;
         if (d.width == d.height && (d.width == 256 || d.width == 512)) return CanvasInput::SquareBC3;
     }
     return CanvasInput::None;
 }
 
 inline bool HudDraw(CanvasInput material, CanvasInput texture, uint32_t elements, bool firstMenuColor = false) {
+    if (material==CanvasInput::Gears3TacCom) return material==texture && (elements==4 || elements==6);
     if (material == CanvasInput::Gears2Canvas) {
         // Frame 1150: the full-width top and bottom bands are submitted together
         // as two quads, with a single-mip 2048x256 BC3 strip.
@@ -81,6 +93,22 @@ inline bool HudDraw(CanvasInput material, CanvasInput texture, uint32_t elements
         return !(firstMenuColor && elements == 30);
     }
     return material != CanvasInput::None && (material == CanvasInput::Unrestricted || material == texture);
+}
+
+// Perfect reload emits a separate quad over the newly loaded rounds. Its
+// material animates the atlas in the pixel shader. Only reproject the quad.
+inline bool ActiveRoundsDraw(const gpu::TextureDesc& texture,uint32_t elements) {
+    return (elements==4 || elements==6) && texture.dimension==gpu::TextureDimension::k2D &&
+           texture.depth_or_layers==1 && texture.format==gpu::Format::kBC3 &&
+           texture.width==512 && texture.height==512;
+}
+
+// The game emits each Tac-Com beacon, then the Canvas glyphs for its name.
+// The separate objective banner starts with regular textured Canvas art,
+// which ends the preceding beacon's name.
+inline bool TacComDirectionDraw(bool preceding,CanvasInput material,CanvasInput texture,uint32_t elements,bool nameProgram) {
+    if (material==CanvasInput::Gears3TacCom) return HudDraw(material,texture,elements);
+    return preceding && nameProgram && material==CanvasInput::GlyphPage && texture==CanvasInput::GlyphPage;
 }
 
 inline bool IsGlyphView(const gpu::TextureView& view) {

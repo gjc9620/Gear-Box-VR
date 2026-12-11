@@ -13,6 +13,7 @@ inline int CanvasPositionRegister(uint64_t vs) {
     switch (vs) {
     case 0xf64e37ff1ec8b042: return 5;
     case 0x64e91a614738df85: return 0;
+    case 0x3a48a5d20ac178a6: return 0; // Tac-Com and the G3/Judgment active-rounds overlay
     case 0x2353936a9bc318b7:
     case 0xe94ca7def9e09503:
     case 0x51b0fc3cb4c455a2:
@@ -41,7 +42,7 @@ inline bool IsLancerDotData(const void* data,uint32_t bytes,bool tiledGuest) {
     return hash==(tiledGuest?0xa62d27cbf3d1e9f0ull:0x6953cd100dfe45eaull);
 }
 
-enum class DotArt { None, Verified, Companion };
+enum class ReticleArt { Atlas, VerifiedDot, CompanionDot, WholeTile, HammerburstDot };
 
 // The stock VS ends with the Xenos reciprocal/divided-coordinate conversion
 // and then scale.xyz * clip.xyz + offset.xyz * clip.w. Preserve that viewport
@@ -128,8 +129,9 @@ public:
         for (uint32_t i=0;i<size/stride;++i) std::memcpy(e.vertices[i].data(),data+i*stride,24);
     }
     bool centered(const CanvasCoordinates& c,const uint32_t* system,uint32_t fetch0,uint32_t fetch1,
-                  const uint32_t* indices,uint32_t count,DotArt dot=DotArt::None,float aspect=1.f) const {
+                  const uint32_t* indices,uint32_t count,ReticleArt art=ReticleArt::Atlas,float aspect=1.f) const {
         if (count<3 || count>96 || (fetch0&3)!=3) return false;
+        const bool atlas=art==ReticleArt::Atlas;
         const bool direct=(fetch1&0x80000000u)!=0;
         // The t96 mirror wraps guest addresses to 512 MiB. The t97 direct
         // upload instead uses the full aligned D3D ring offset.
@@ -143,7 +145,7 @@ public:
             for (uint32_t i=0;i<count;++i) {
                 uint32_t v=((indices?indices[i]:i)+system[1])&0xffffffu;
                 v=std::min(std::max(v,system[20]),system[21]);
-                if (uint64_t(v)*stride+(dot==DotArt::None?16:24)>((fetch1>>2)&0xffffffu)*4ull) return false;
+                if (uint64_t(v)*stride+(atlas?16:24)>((fetch1>>2)&0xffffffu)*4ull) return false;
                 const uint64_t index=uint64_t((addr-e.addr)/stride)+v;
                 if (index>=e.bytes/stride) return false;
                 const auto& words=e.vertices[size_t(index)];
@@ -161,8 +163,8 @@ public:
                 }
                 if (!std::isfinite(x) || !std::isfinite(y) || !(w>1e-6f)) return false;
                 x/=w; y/=w;
-                if (dot==DotArt::None && (std::abs(x)>.20f || std::abs(y)>.22f)) return false;
-                if (dot!=DotArt::None) {
+                if (atlas && (std::abs(x)>.20f || std::abs(y)>.22f)) return false;
+                if (!atlas) {
                     const float u=component(4), texV=component(5);
                     const bool right=std::abs(u-1.f)<.003f,bottom=std::abs(texV-1.f)<.003f;
                     allCorners=allCorners && (right || std::abs(u)<.003f) && (bottom || std::abs(texV)<.003f);
@@ -170,15 +172,22 @@ public:
                 }
                 minX=std::min(minX,x); maxX=std::max(maxX,x); minY=std::min(minY,y); maxY=std::max(maxY,y);
             }
-            if (dot==DotArt::None)
+            if (atlas)
                 return maxX>minX && maxY>minY && std::abs(minX+maxX)<.22f && std::abs(minY+maxY)<.22f;
             const float width=maxX-minX,height=maxY-minY;
             if (!allCorners || uvCorners!=15 || width<=0 || height<=0 ||
                 std::abs(minX+maxX)>.025f || std::abs(minY+maxY)>.025f) return false;
+            if (art==ReticleArt::HammerburstDot)
+                return width<.065f && std::abs(width*aspect-height)<.10f*height;
+            if (art==ReticleArt::WholeTile) {
+                // Gears 2 can draw the full crosshair texture on one centred
+                // square. The transparent quad can exceed the atlas bounds.
+                return width<=.45f && std::abs(width*aspect-height)<.035f*height;
+            }
             // When the tiled guest upload was split, the native 6-index
             // square must immediately follow the geometry-verified primary
             // and have the measured full-art footprint (20% of native width).
-            return dot==DotArt::Verified ||
+            return art==ReticleArt::VerifiedDot ||
                 (width>.37f && width<.43f && std::abs(width*aspect-height)<.035f*height);
         }
         return false;

@@ -31,7 +31,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\launcher\Install-Upgra
   -RendererDll '.\source\build\Release\CogBoxVR.dll'
 ```
 
-The script adds `StickDeadZonePercent=1` to `[VR]` in `CogBoxVR.ini` when the setting is absent and keeps any existing value. It sets `Shake=2` (Off) in the three supported games' sections of `settings.ini`. Backups of the replaced files go into `_old-files` inside the VR profile. To restore the previous setup, copy the files from the backup to their original relative paths with the games and launcher closed.
+The script adds `StickDeadZonePercent=3` to `[VR]` in `CogBoxVR.ini` when the setting is absent and keeps any existing value. It sets `Shake=2` (Off) in the three supported games' sections of `settings.ini`. Backups of the replaced files go into `_old-files` inside the VR profile. To restore the previous setup, copy the files from the backup to their original relative paths with the games and launcher closed.
 
 ## 中文
 
@@ -39,4 +39,4 @@ The script adds `StickDeadZonePercent=1` to `[VR]` in `CogBoxVR.ini` when the se
 
 先按上面的命令编译 COGBox 0.6.9 启动器。关闭对应的游戏和启动器后，在本仓库目录运行 PowerShell 命令，把两个示例目录替换成实际路径。可选的 `-RendererDll` 同时更新已安装游戏的 VR 渲染器。之前的文件会备份到 VR 目录下的 `_old-files`。
 
-`CogBoxVR.ini` 的 `[VR]` 下用 `StickDeadZonePercent` 调节两个摇杆共用的径向死区，接受 `0` 到 `50` 的整数。新加入时为 `1`（1%），已有值会保留。想使用零死区可填 `0`，保存后重启游戏。升级会关闭三作的奔跑镜头晃动，可在各作的 COGBox 设置里重新开启。
+`CogBoxVR.ini` 的 `[VR]` 下用 `StickDeadZonePercent` 调节两个摇杆共用的径向死区，接受 `0` 到 `50` 的整数。新加入时为 `3`（3%），已有值会保留。想使用零死区可填 `0`，保存后重启游戏。升级会关闭三作的奔跑镜头晃动，可在各作的 COGBox 设置里重新开启。

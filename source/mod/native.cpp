@@ -20,7 +20,8 @@ extern "C" __declspec(dllexport) void* CogBoxVR_CreateBackend(void* result, Nati
     auto right = create();
     using Ownership = std::unique_ptr<Backend>;
     static_assert(sizeof(Ownership) == sizeof(void*));
-    return new (result) Ownership(MakeStereoBackend(std::move(left), std::move(right)));
+    const bool gears3=GetModuleHandleW(L"gow3.exe")==GetModuleHandleW(nullptr);
+    return new (result) Ownership(MakeStereoBackend(std::move(left), std::move(right), gears3));
 }
 
 void VrLog(const char* format, ...) {

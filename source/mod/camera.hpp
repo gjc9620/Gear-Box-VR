@@ -6,7 +6,7 @@ VrEye GameCameraEye(const XrView& view, const XrVector3f& origin, float yaw, flo
 
 // c0..c3 in the native renderer's VS float bank, column-major clip matrix.
 bool CameraTransform(const float source[16], const VrEye& eye, float result[16],
-                     bool* optical = nullptr, bool allowOptic = true);
+                     bool* optical = nullptr, bool allowOptic = true,float ironSightScale=0.f,float nativeCameraWeight=1.f);
 
 // UV homography for a game-aimed optical image. Four floats per shader row.
 struct OpticalMapping {

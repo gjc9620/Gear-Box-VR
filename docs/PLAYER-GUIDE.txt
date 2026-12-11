@@ -5,7 +5,9 @@ ENGLISH
 
 The steps below install the downloadable v0.6.0 player ZIP. The newer launcher and renderer can be built from the source repository and installed into that profile. See launcher/README.md in the repository.
 
-After upgrading the launcher, open the VR profile's CogBox.exe, select a supported game and choose PLAY VR beside Play. In CogBoxVR.ini, the [VR] setting StickDeadZonePercent is shared by both thumbsticks in all three games. The upgrade adds 1 (1%) if the setting is missing. Use a whole number from 0 to 50. Set it to 0 for no dead zone and restart the game after saving. The upgrade also turns off the roadie-run camera shake in the three games. You can change it in each game's COGBox settings.
+After upgrading the launcher, open the VR profile's CogBox.exe, select a supported game and choose PLAY VR beside Play. In CogBoxVR.ini, the [VR] setting StickDeadZonePercent is shared by both thumbsticks in all three games. The upgrade adds 3 (3%) if the setting is missing. Use a whole number from 0 to 50. Set it to 0 for no dead zone and restart the game after saving. The upgrade also turns off the roadie-run camera shake in the three games. You can change it in each game's COGBox settings.
+
+With the updated VR renderer, press RB to reload during the campaign. Press RB again as the moving line crosses the narrow white zone for a perfect active reload. The newly loaded rounds pulse in the ammo counter in both eyes. Rounds already in the magazine stay steady.
 
 With the 0.6.1 renderer, look forward and press F8, click both thumbsticks together on one controller, or hold Q and E together with the game window focused. Release one of the buttons before repeating a combination. The campaign HUD and playable dialogue use a plane aligned with the original game camera. PanelDistanceMeters still controls the separate movie and flat menu panel.
 
@@ -39,7 +41,7 @@ PanelDistanceMeters sets the distance in metres to flat menus, movies and any su
 
 GameCameraForwardMeters moves both gameplay eyes forward together along the original game camera's forward direction. Choose 0 to 1.0 metre. A larger value brings nearby objects closer. Set it to 0 to restore the previous viewpoint. If the character or nearby cover obstructs the view, reduce this value.
 
-HUDScale sets the size of the in-game HUD. Start at 0.70, reduce it as far as 0.35 for a smaller display, or set it to 1.0 for its original size. Flat menus and movies use PanelDistanceMeters. The weapon reticle follows the original game's aiming direction when you turn your head. Its depth does not track the surface of the target. With the Longshot, use the game's aim and zoom controls to enter the native magnified scope. You can turn your head while scoped. The scope uses the original 16:9 game view. Turning far enough reveals the edge of that image and the black area around it. Custom game aspect ratios have not been validated for scopes.
+HUDScale sets the size of the in-game HUD. Start at 0.70, reduce it as far as 0.35 for a smaller display, or set it to 1.0 for its original size. Flat menus and movies use PanelDistanceMeters. Standard weapon reticles use the game's aiming direction and appear at optical infinity. The reticle and a nearby target can have different stereo depths. With the Longshot, use the game's aim and zoom controls to enter the native magnified scope. You can turn your head while scoped. The scope uses the original 16:9 game view. Turning far enough reveals the edge of that image and the black area around it. Custom game aspect ratios have not been validated for scopes.
 
 RenderScale sets each eye's resolution. 1.0 uses the headset recommendation, 0.75 uses 75% on both axes, and 0.5 halves both width and height (one quarter of the output pixels before rounding). For example, 2064 x 2208 becomes 1032 x 1104. The runtime's maximum image size limits supersampling. For the main 3D scene, COGBox chooses the closest available 1x-4x game rendering tier by pixel budget, then the mod scales each rendered eye to its own OpenXR target. Adjacent settings can share a game tier. A game started before the headset is available chooses its initial tier using a scaled 3840 x 2160 fallback. Connect the headset and restart the game to reselect the native tier. The desktop window size is separate from these eye sizes. The VR profile uses SDR and disables frame generation. Both eyes are rendered from the same game frame. Flat menus and movies can appear on a virtual panel. Some effects and video have their own source resolution. The original game camera handles visibility, so large head turns or cutscenes can expose gaps near the edges.
 
@@ -65,7 +67,9 @@ Use -Game 2, -Game 3 or -Game Judgment to install a single title. The default in
 
 下方步骤安装可直接下载的 v0.6.0 玩家包。可在此基础上编译并安装更新的启动器和渲染器，具体步骤见仓库里的 launcher/README.md。
 
-升级启动器后，打开 VR 目录里的 CogBox.exe，选中游戏封面，在「开始游戏」旁点「VR玩」。在 CogBoxVR.ini 的 [VR] 中，StickDeadZonePercent 是三作左右摇杆共用的死区。升级时如果没有该设置，会加入 1（1%）。可填 0 到 50 的整数，0 表示无死区，保存后重启游戏。升级也会关闭三作奔跑时的镜头晃动，可以在各作的 COGBox 设置里调回。
+升级启动器后，打开 VR 目录里的 CogBox.exe，选中游戏封面，在「开始游戏」旁点「VR玩」。在 CogBoxVR.ini 的 [VR] 中，StickDeadZonePercent 是三作左右摇杆共用的死区。升级时如果没有该设置，会加入 3（3%）。可填 0 到 50 的整数，0 表示无死区，保存后重启游戏。升级也会关闭三作奔跑时的镜头晃动，可以在各作的 COGBox 设置里调回。
+
+在战役里按 RB 开始换弹，移动的指针进入白色窄区时再按一次 RB，即可触发完美上弹。新版 VR 会让两眼弹匣里刚补入的子弹闪烁，原有子弹保持常亮。
 
 使用 0.6.1 渲染器时，面向正前方按 F8、同时按下同一手柄的左右摇杆，或在游戏窗口有焦点时同时按住 Q 和 E，即可重置视角。组合键松开其中一个后可再次触发。战斗 HUD 和可操作时的对白投影到随原有游戏相机定位的平面上。过场影片和普通菜单仍使用独立的平面距离设置 PanelDistanceMeters。
 
@@ -93,7 +97,7 @@ PanelDistanceMeters 是菜单、影片以及画在同一屏幕上的字幕离你
 
 GameCameraForwardMeters 是游玩时双眼沿游戏镜头朝向一起前移的距离，可填 0 到 1.0 米。数值越大，近处的人物和物体离你越近。若贴掩体时有东西挡住视线，可以调小，填 0 可恢复旧版视点。
 
-HUDScale 控制战役 HUD 的大小。默认 0.70 表示原尺寸的 70%，最小可填 0.35，填 1.0 可恢复原尺寸。平面菜单和影片的远近由 PanelDistanceMeters 控制。转头时，武器准星仍沿游戏原本的瞄准方向显示。准星深度不会随目标表面距离改变。Longshot 使用游戏原有的举枪和开镜操作进入放大瞄准镜，开镜后仍可转头查看。瞄具按游戏原生 16:9 画幅验证。大幅转头会看见镜面图像边缘及周围黑底。自定义游戏画幅尚未验证。
+HUDScale 控制战役 HUD 的大小。默认 0.70 表示原尺寸的 70%，最小可填 0.35，填 1.0 可恢复原尺寸。平面菜单和影片的远近由 PanelDistanceMeters 控制。普通武器的准星沿原有瞄准方向显示，并投影在光学无穷远处。近处目标和准星可以有不同的双眼深度。Longshot 使用游戏原有的举枪和开镜操作进入放大瞄准镜，开镜后仍可转头查看。瞄具按游戏原生 16:9 画幅验证。大幅转头会看见镜面图像边缘及周围黑底。自定义游戏画幅尚未验证。
 
 RenderScale 控制每眼分辨率。1.0 使用头显推荐值，0.75 将宽高各设为推荐值的 75%；0.5 将宽高各减半，提交的像素约为四分之一。例如，推荐 2064 × 2208 时，0.5 对应 1032 × 1104。高于 1.0 时也受运行时允许的尺寸上限约束。游戏主场景会按目标像素数选择最接近的 1～4 倍整档，再把左右眼分别缩放到各自的目标尺寸。相邻倍率可能使用同一游戏档位。若启动时头显不可用，游戏先按 3840 × 2160 乘倍率估算内部档位；接好头显并重启游戏即可重新选择。桌面窗口大小可以和每眼尺寸不同。左右眼使用同一游戏帧。平面菜单和影片可显示在虚拟面板上，个别特效和视频使用各自的原始分辨率。游戏按原相机判断物体可见性，大幅转头或观看过场时可能看到边缘物体缺失。
 

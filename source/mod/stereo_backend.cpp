@@ -2,6 +2,7 @@
 #include "resolve_backend.hpp"
 #include "index_ring_pair.hpp"
 #include "optics_mesh.hpp"
+#include "hammerburst_sight.hpp"
 #include "scope_evidence.hpp"
 #include "camera.hpp"
 #include "present_write.hpp"
@@ -9,6 +10,11 @@
 #include "vr_resolution.hpp"
 #include "game_hud.hpp"
 #include "native_canvas.hpp"
+#include "shadow_receiver.hpp"
+#include "material_projection.hpp"
+#include "light_shaft.hpp"
+#include "ao_history.hpp"
+#include "ao_spatial.hpp"
 #include <wrl/client.h>
 #include <algorithm>
 #include <array>
@@ -78,29 +84,36 @@ class StereoBackend final : public Backend {
     HandleMap textures_, shaders_, pipelines_, indices_;
     std::vector<uint8_t> depthWrite_, scopeIndices_, scopeOverlayPipelines_;
     ScopeEvidence scopeEvidence_;
+    cogboxvr::HammerburstAimState hammerburstAim_;
+    bool sawHammerburstSight_{}, sawHeldHammerburst_{}, sawNearHammerburst_{}, sawHammerburstArt_{}, sawOtherReticle_{}, frameHammerburstSight_{};
+    float frameFocal_{};
     uint64_t lastBarrelLog_{}, lastLensLog_{};
     std::vector<uint64_t> shaderIds_;
     std::vector<uint8_t> finalColor_;
     std::vector<cogboxvr::CanvasInput> hudPipeline_, hudTextures_;
-    struct CanvasProgram { int position{-1}; bool basicArt{}; };
+    struct CanvasProgram { int position{-1}; bool basicArt{}, tacComName{}; };
     std::vector<CanvasProgram> canvasPrograms_;
     struct CanvasIndexRange { uint8_t count{}, vertices{}; };
     std::vector<CanvasIndexRange> canvasIndexRanges_;
     cogboxvr::CanvasQuadCache canvasQuads_;
-    enum class DotTexture : uint8_t { Other, Candidate256, Verified, Different };
+    enum class DotTexture : uint8_t { Other, Candidate256, Verified, Different, Hammerburst };
     std::vector<DotTexture> dotTextures_;
     uint32_t dotGuestAddress_{UINT32_MAX};
-    bool scratchContainsDot_{};
+    uint32_t hammerburstGuestAddress_{UINT32_MAX};
+    DotTexture scratchArt_{DotTexture::Candidate256};
     struct PrimaryReticle { uint64_t frame{}; PipelineHandle pipeline{}; TextureHandle texture{}; };
     PrimaryReticle precedingReticle_{};
     std::array<uint32_t,64> hudSystem_{};
     uint32_t hudSystemBytes_{}, hudFetch_[2]{};
     bool hudSystemShared_{};
     std::array<std::array<cogboxvr::HudPlaneMap,2>,2> hudMaps_{};
+    std::array<cogboxvr::HudPlaneMap,2> tacComMaps_{};
+    bool tacComDirection_{};
+    uint64_t tacComFrame_{};
     uint64_t hudMapFrame_{}, lastAimPlaneLog_{}, lastDotLog_{}, lastPlaneFallbackLog_{};
     float hudMapAspect_{};
     cogboxvr::CanvasInput boundHudTexture_{};
-    struct DrawMaterial { uint64_t vs{}, ps{}; unsigned flags{}; };
+    struct DrawMaterial { uint64_t vs{}, ps{}; unsigned flags{}; bool observedReceiver{}; };
     std::vector<DrawMaterial> drawMaterials_;
     TextureHandle firstTexture_{}, previousHudTexture_{};
     PipelineHandle previousHudPipe_{};
@@ -130,6 +143,32 @@ class StereoBackend final : public Backend {
     std::array<float,16> sourceMatrix_{};
     std::array<std::array<float,16>,2> eyeMatrices_{};
     bool hasMatrix_{}, cachedMatrix_{}, cachedPerspective_{};
+    bool gears3_{}, pixelBankPatched_{};
+    uint32_t lowPsBytes_{}, reportedShadows_{};
+    std::vector<uint8_t> ps_;
+    std::vector<cogboxvr::ReceiverLayout> shadowLayouts_;
+    std::vector<uint8_t> materialShaderRows_, materialPipelineRows_;
+    std::vector<uint8_t> materialLogged_;
+    bool attenuationEnabled_{};
+    std::vector<cogboxvr::LightShaftPass> shaftPipelines_;
+    std::array<float,2> shaftCenter_{};
+    bool shaftExtracted_{};
+    float shaftCompositeWeight_{1.f};
+    uint32_t shaftLogged_{};
+    void rememberAttenuationFlag(const void* a,uint32_t an,const void* b=nullptr,uint32_t bn=0) {
+        // Guest boolean 128 is CB2[1].x bit zero. Only the conditional branch
+        // that actually samples the resolved light attenuation needs new rows.
+        constexpr unsigned off=4*sizeof(uint32_t);
+        const auto* data=off<an ? static_cast<const uint8_t*>(a) : static_cast<const uint8_t*>(b);
+        const unsigned in=off<an ? off : off-an;
+        attenuationEnabled_=data && uint64_t(an)+bn>off && (data[in]&1);
+    }
+    enum class AoPass : uint8_t { None, Spatial, History };
+    std::vector<AoPass> aoPipelines_;
+    cogboxvr::AoHistory aoHistory_;
+    bool loggedAoSpatial_{}, loggedAoHistory_{};
+    std::array<float,16> sceneGuest_{};
+    std::array<std::array<float,16>,2> sceneEyes_{};
     bool directVertices_{true};
     unsigned directBackoff_{};
     uint64_t directHits_{}, directFallbacks_{}, directPadBytes_{};
@@ -210,7 +249,210 @@ class StereoBackend final : public Backend {
             else hudFetch_[0]=hudFetch_[1]=0;
         }
     }
-    [[nodiscard]] DrawRaster prepareDraw(uint32_t elements, bool scopeMesh=false,
+    void rememberPixelFloats(const void* a,uint32_t an,const void* b=nullptr,uint32_t bn=0) {
+        lowPsBytes_=an;
+        ps_.resize(size_t(an)+bn);
+        if (an) std::memcpy(ps_.data(),a,an);
+        if (bn) std::memcpy(ps_.data()+an,b,bn);
+        pixelBankPatched_=false; // The caller forwards the new native bank to both eyes.
+    }
+    void prepareShadowReceiver() {
+        const auto layout=boundPipeline_<shadowLayouts_.size() ? shadowLayouts_[boundPipeline_] : cogboxvr::ReceiverLayout{};
+        const uint32_t first=layout.first;
+        if (first && activeFrame_ && (camera_ || geometryDraws_) && lowPsBytes_>=(first+4)*16) {
+            const auto& guest=camera_ ? sourceMatrix_ : sceneGuest_;
+            const auto& eyes=camera_ ? eyeMatrices_ : sceneEyes_;
+            const uint32_t prefix=(first+4)*16;
+            std::array<std::array<float,19*4>,2> corrected;
+            bool valid=true;
+            for (int i=0;i<2;++i) {
+                std::memcpy(corrected[i].data(),ps_.data(),prefix);
+                valid &= cogboxvr::CorrectShadowReceiver(corrected[i].data(),prefix,layout,guest.data(),eyes[i].data());
+            }
+            if (valid) {
+                for (int i=0;i<2;++i)
+                    (i ? r_ : l_)->SetConstantsSplit(ShaderStage::kPixel,kCbFloat,corrected[i].data(),prefix,
+                                                     ps_.data()+prefix,uint32_t(ps_.size())-prefix);
+                pixelBankPatched_=true;
+                if (traceHud_ && !drawMaterials_[boundPipeline_].observedReceiver) {
+                    auto& material=drawMaterials_[boundPipeline_];
+                    material.observedReceiver=true;
+                    VrLog("Gears 3 projected light frame=%llu pipe=%u VS=%016llX PS=%016llX c%u attenuation=%d "
+                          "viewport=%.0f,%.0f,%.0f,%.0f scissor=%d,%d,%d,%d",frameId_,boundPipeline_,
+                          material.vs,material.ps,first,layout.attenuation,viewport_.x,viewport_.y,
+                          viewport_.width,viewport_.height,scissor_.x0,scissor_.y0,scissor_.x1,scissor_.y1);
+                }
+                if (!(reportedShadows_ & (1u<<first))) {
+                    VrLog("Gears 3 stereo shadow receiver frame=%llu pipe=%u c%u corrected both eyes, camera=%s",
+                          frameId_,boundPipeline_,first,camera_ ? "draw" : "scene");
+                    reportedShadows_|=1u<<first;
+                }
+                return;
+            }
+        }
+        // Native reuses PS banks across PSO changes. A subsequent ordinary
+        // draw can arrive without another SetConstants or SetConstantsSplit.
+        if (pixelBankPatched_) {
+            for (auto* backend : {l_.get(),r_.get()})
+                backend->SetConstants(ShaderStage::kPixel,kCbFloat,ps_.data(),uint32_t(ps_.size()));
+            pixelBankPatched_=false;
+        }
+    }
+    bool prepareLightShaft(uint32_t elements) {
+        using cogboxvr::LightShaftPass;
+        if (!activeFrame_ || !geometryDraws_ || elements!=6 || boundPipeline_>=shaftPipelines_.size() ||
+            lowPsBytes_<8*16) return false;
+        const auto pass=shaftPipelines_[boundPipeline_];
+        // The radial blur VS is a passthrough with no float constant upload.
+        // Only compositing reads its VS c6 screen-to-texture transform.
+        if (pass==LightShaftPass::None || (pass==LightShaftPass::Composite && lowVsBytes_<7*16)) return false;
+        const auto* native=reinterpret_cast<const float*>(ps_.data());
+        if (pass==LightShaftPass::Extract) {
+            shaftCenter_={native[28],native[29]}; shaftExtracted_=false;
+        } else if (!shaftExtracted_ || native[28]!=shaftCenter_[0] || native[29]!=shaftCenter_[1]) return false;
+        if (native[30]!=0 || native[31]!=1) return false;
+        std::array<float,4> screen;
+        if (!cogboxvr::LightShaftScreen(pass,reinterpret_cast<const float*>(vs_.data()),native,screen)) return false;
+        float alphaReference=0.f;
+        if (pass==LightShaftPass::Composite && lowPsBytes_>=9*16 &&
+            (ps_.size()==256*16 || ps_.size()>=size_t(lowPsBytes_)+2*16)) {
+            // The native constant upload may compact the high registers into
+            // a suffix. c254.w is the fourth lane in its penultimate row.
+            std::memcpy(&alphaReference,ps_.data()+ps_.size()-2*16+3*4,sizeof(alphaReference));
+        }
+        const bool scaleComposite=std::abs(alphaReference-1.f)<.00001f && shaftCompositeWeight_<1.f;
+        const uint32_t prefix=(scaleComposite?9u:8u)*16u;
+        std::array<std::array<float,36>,2> adjusted;
+        for (unsigned i=0;i<2;++i) {
+            std::memcpy(adjusted[i].data(),native,prefix);
+            if (!cogboxvr::ProjectLightShaft(adjusted[i].data()+28,screen,sceneGuest_.data(),sceneEyes_[i].data())) return false;
+            if (scaleComposite) cogboxvr::ScaleLightShaftComposite(adjusted[i].data(),shaftCompositeWeight_);
+        }
+        if (pass==LightShaftPass::Extract) {
+            // Out-of-image radial taps repeat border texels. Set a shared
+            // contribution from the unrotated game view so yaw alone cannot
+            // rapidly modulate it. Restore full strength as either eye sees
+            // the source. Every pass still projects the real direction.
+            const float extent=std::min(cogboxvr::LightShaftExtent(adjusted[0].data()+28,screen),
+                                        cogboxvr::LightShaftExtent(adjusted[1].data()+28,screen));
+            shaftCompositeWeight_=cogboxvr::LightShaftSupport(extent,1.f,1.12f);
+            for (unsigned i=0;i<2 && shaftCompositeWeight_<1.f;++i) {
+                VrEye eye=eyes_[i];
+                eye.pose={{0,0,0,1},{0,0,0}};
+                eye.forwardMeters=0.f;
+                float neutral[16];
+                float center[2]={native[28],native[29]};
+                if (!CameraTransform(sceneGuest_.data(),eye,neutral,nullptr,false) ||
+                    !cogboxvr::ProjectLightShaft(center,screen,sceneGuest_.data(),neutral)) {
+                    shaftCompositeWeight_=1.f;
+                    break;
+                }
+                shaftCompositeWeight_=std::max(shaftCompositeWeight_,
+                    cogboxvr::LightShaftSupport(cogboxvr::LightShaftExtent(center,screen),1.04f,1.60f));
+            }
+        }
+        for (unsigned i=0;i<2;++i)
+            (i?r_:l_)->SetConstantsSplit(ShaderStage::kPixel,kCbFloat,adjusted[i].data(),prefix,ps_.data()+prefix,uint32_t(ps_.size())-prefix);
+        shaftExtracted_=pass!=LightShaftPass::Composite;
+        pixelBankPatched_=true;
+        const uint32_t bit=1u<<unsigned(pass);
+        if (traceHud_ && (!(shaftLogged_&bit) || frameId_%120==60)) {
+            shaftLogged_|=bit;
+            VrLog("Gears 3 directional light shaft pass=%u frame=%llu original=(%.5f,%.5f) left=(%.5f,%.5f) right=(%.5f,%.5f) strength=%.4f blendReference=%.4f",
+                  unsigned(pass),frameId_,native[28],native[29],adjusted[0][28],adjusted[0][29],adjusted[1][28],adjusted[1][29],
+                  shaftCompositeWeight_,alphaReference);
+        }
+        return true;
+    }
+    bool prepareMaterialProjection() {
+        if (!camera_ || !activeFrame_ || !attenuationEnabled_ || !firstTexture_ ||
+            boundPipeline_>=materialPipelineRows_.size()) return false;
+        const uint32_t first=materialPipelineRows_[boundPipeline_];
+        const uint32_t prefix=(first+4)*16;
+        if (!first || lowPsBytes_<prefix) return false;
+        const auto* native=reinterpret_cast<const float*>(ps_.data());
+        // UE3's scene texture transform includes its half-texel offsets.
+        if (std::abs(native[4]-.5f)>.005f || std::abs(native[5]+.5f)>.005f ||
+            std::abs(native[6]-.5f)>.01f || std::abs(native[7]-.5f)>.01f) return false;
+        std::array<std::array<float,(cogboxvr::material_projection::maxRow+1)*4>,2> corrected;
+        for (unsigned i=0;i<2;++i) {
+            std::memcpy(corrected[i].data(),native,prefix);
+            if (!cogboxvr::MaterialScreenProjection(corrected[i].data()+first*4,sourceMatrix_.data(),eyeMatrices_[i].data())) return false;
+        }
+        for (unsigned i=0;i<2;++i)
+            (i ? r_ : l_)->SetConstantsSplit(ShaderStage::kPixel,kCbFloat,corrected[i].data(),prefix,
+                                            ps_.data()+prefix,uint32_t(ps_.size())-prefix);
+        pixelBankPatched_=true;
+        if (traceHud_ && !materialLogged_[boundPipeline_]) {
+            materialLogged_[boundPipeline_]=true;
+            VrLog("Gears 3 material attenuation sampled per eye frame=%llu pipe=%u VS=%016llX PS=%016llX c%u",
+                  frameId_,boundPipeline_,drawMaterials_[boundPipeline_].vs,drawMaterials_[boundPipeline_].ps,first);
+        }
+        return true;
+    }
+    bool prepareAo(uint32_t elements) {
+        const auto pass=boundPipeline_<aoPipelines_.size() ? aoPipelines_[boundPipeline_] : AoPass::None;
+        if (pass==AoPass::None || elements!=6 || !activeFrame_ || lowVsBytes_<9*16 ||
+            (!camera_ && !geometryDraws_)) return false;
+        const auto& guest=camera_ ? sourceMatrix_ : sceneGuest_;
+        const auto& eyes=camera_ ? eyeMatrices_ : sceneEyes_;
+        if (pass==AoPass::Spatial) {
+            constexpr uint32_t vsPrefix=9*16, psPrefix=8*16;
+            if (lowPsBytes_<psPrefix) return false;
+            std::array<std::array<float,9*4>,2> v;
+            std::array<std::array<float,8*4>,2> p;
+            for (int i=0;i<2;++i) {
+                std::memcpy(v[i].data(),vs_.data(),vsPrefix);
+                std::memcpy(p[i].data(),ps_.data(),psPrefix);
+                if (!cogboxvr::CorrectSpatialAo(v[i].data(),vsPrefix,p[i].data(),psPrefix,eyes[i].data()))
+                    return false;
+            }
+            for (int i=0;i<2;++i) {
+                auto* backend=i ? r_.get() : l_.get();
+                backend->SetConstantsSplit(ShaderStage::kVertex,kCbFloat,v[i].data(),vsPrefix,
+                                           vs_.data()+vsPrefix,uint32_t(vs_.size())-vsPrefix);
+                backend->SetConstantsSplit(ShaderStage::kPixel,kCbFloat,p[i].data(),psPrefix,
+                                           ps_.data()+psPrefix,uint32_t(ps_.size())-psPrefix);
+            }
+            bankDirty_=true; // Rebuild the next draw's native or stereo vertex bank.
+            pixelBankPatched_=true;
+            if (traceHud_ && !loggedAoSpatial_) {
+                loggedAoSpatial_=true;
+                VrLog("Gears 3 spatial AO frame=%llu per-eye rays and sample projection active",frameId_);
+            }
+            return true;
+        }
+        const int w=int(viewport_.width), h=int(viewport_.height);
+        const auto& prev=aoHistory_.previous;
+        constexpr uint32_t prefix=12*16;
+        if (lowPsBytes_<prefix) return false;
+        std::array<std::array<float,12*4>,2> corrected;
+        std::array<float,12> rays;
+        std::memcpy(rays.data(),vs_.data()+6*16,sizeof(rays));
+        std::memcpy(corrected[0].data(),ps_.data(),prefix);
+        corrected[1]=corrected[0];
+        bool continuous=aoHistory_.continuous(w,h,corrected[0].data()+8*4);
+        for (int i=0;i<2;++i) {
+            if (continuous)
+                continuous=cogboxvr::AoHistoryProjection(rays.data(),
+                    corrected[i].data()+8*4,guest,eyes[i],prev.guest,prev.eyes[i],corrected[i].data()+8*4);
+        }
+        for (int i=0;i<2;++i) {
+            // A fresh history starts with the current AO. The native temporal
+            // shader multiplies the previous-frame contribution by c3.x.
+            if (!continuous) corrected[i][3*4]=0.f;
+            (i ? r_ : l_)->SetConstantsSplit(ShaderStage::kPixel,kCbFloat,corrected[i].data(),prefix,
+                                             ps_.data()+prefix,uint32_t(ps_.size())-prefix);
+        }
+        pixelBankPatched_=true;
+        aoHistory_.current={guest,eyes,w,h};
+        if (traceHud_ && continuous && !loggedAoHistory_) {
+            loggedAoHistory_=true;
+            VrLog("Gears 3 temporal AO frame=%llu previous-eye reprojection active in both eyes",frameId_);
+        }
+        return true;
+    }
+    [[nodiscard]] DrawRaster prepareDraw(uint32_t elements, SightMesh mesh=SightMesh::None,
                                          const uint32_t* indices=nullptr,bool indicesAvailable=true,uint32_t vertexRange=0) {
         const auto preceding=std::exchange(precedingReticle_,PrimaryReticle{});
         beginFrame();
@@ -222,8 +464,12 @@ class StereoBackend final : public Backend {
                 constexpr uint32_t prefix = sizeof(sourceMatrix_);
                 if (!cachedMatrix_ || std::memcmp(sourceMatrix_.data(),vs_.data(),prefix)) {
                     std::memcpy(sourceMatrix_.data(),vs_.data(),prefix);
-                    cachedPerspective_ = CameraTransform(sourceMatrix_.data(),eyes_[0],eyeMatrices_[0].data(),&cachedOptical_,scopeEvidence_.allowNativeSource()) &&
-                                         CameraTransform(sourceMatrix_.data(),eyes_[1],eyeMatrices_[1].data(),nullptr,scopeEvidence_.allowNativeSource());
+                    const float cameraWeight=hammerburstAim_.blend(sourceMatrix_.data());
+                    const float ironScale=cameraWeight>0 ?
+                        1.f+cameraWeight*(cogboxvr::HammerburstZoomScale(sourceMatrix_.data(),eyes_)*
+                                          hammerburstAim_.releaseMargin(sourceMatrix_.data())-1.f) : 0.f;
+                    cachedPerspective_ = CameraTransform(sourceMatrix_.data(),eyes_[0],eyeMatrices_[0].data(),&cachedOptical_,scopeEvidence_.allowNativeSource(),ironScale,cameraWeight) &&
+                                         CameraTransform(sourceMatrix_.data(),eyes_[1],eyeMatrices_[1].data(),nullptr,scopeEvidence_.allowNativeSource(),ironScale,cameraWeight);
                     cachedMatrix_ = true;
                 }
                 camera_ = cachedPerspective_;
@@ -243,6 +489,10 @@ class StereoBackend final : public Backend {
         if (camera_ && depthBound_ && viewport_.width >= 320 && viewport_.height >= 180 &&
             boundPipeline_ < depthWrite_.size() && depthWrite_[boundPipeline_]) {
             if (geometryDraws_ == 0) {
+                if (gears3_) {
+                    sceneGuest_=sourceMatrix_;
+                    sceneEyes_=eyeMatrices_;
+                }
                 float original[16];
                 std::memcpy(original,vs_.data(),sizeof(original));
                 coverage_ = CameraCoverage(original,eyes_);
@@ -257,18 +507,34 @@ class StereoBackend final : public Backend {
                     if (focal>=1.7f && focal<=2.45f) aimReference_=focal;
                 }
                 frameOptical_ = cachedOptical_;
+                frameFocal_=focal;
+                frameHammerburstSight_=hammerburstAim_.active() && cogboxvr::HammerburstZoomProjection(original);
+                if (hammerburstAim_.blend(original)>0.f && traceHud_ && frameId_%120==60)
+                    VrLog("Gears 3 Hammerburst %s frame=%llu guestFov=%.2f stereoScale=%.3f",
+                          frameHammerburstSight_ ? "iron sight" : "shoulder aim",
+                          frameId_,coverage_.sourceHorizontalDegrees,cogboxvr::HammerburstZoomScale(original,eyes_));
                 frameGain_ = aimReference_>0 ? focal/aimReference_ : 0.f;
             }
             if (++geometryDraws_ >= 2) scene_ = true;
         }
-        if (scopeMesh) scopeEvidence_.record();
+        if (gears3_ && !prepareAo(elements) && !prepareLightShaft(elements) && !prepareMaterialProjection()) prepareShadowReceiver();
+        if (mesh==SightMesh::Hammerburst && camera_ && lowVsBytes_>=11*16) {
+            std::array<float,16> object;
+            std::memcpy(object.data(),vs_.data()+7*16,sizeof(object));
+            const float* origin=object.data()+12;
+            if (cogboxvr::HammerburstOwnerSight(sourceMatrix_.data(),origin)) sawHammerburstSight_=true;
+            if (cogboxvr::HammerburstHeldAtHip(sourceMatrix_.data(),object.data(),wideReference_)) sawHeldHammerburst_=true;
+            const float radiusSq=origin[0]*origin[0]+origin[1]*origin[1]+origin[2]*origin[2];
+            if (radiusSq<160.f*160.f && std::abs(origin[3]-1.f)<.01f) sawNearHammerburst_=true;
+        }
+        if (mesh==SightMesh::Scope) scopeEvidence_.record();
         if (finalTarget_ && firstTexture_ && boundPipeline_<scopeOverlayPipelines_.size() &&
             scopeOverlayPipelines_[boundPipeline_]) {
             TextureDesc image{};
             if (l_->TextureInfo(firstTexture_,image) && ScopeOverlaySize(image.width,image.height))
                 scopeEvidence_.record();
         }
-        if (scopeMesh && camera_ && cachedOptical_) {
+        if (mesh==SightMesh::Scope && camera_ && cachedOptical_) {
             // A rifle has one eyepiece. Keep the rifle's native mesh centered
             // in both source images while the scenery behind it retains IPD.
             for (auto* backend : {l_.get(),r_.get()})
@@ -291,12 +557,22 @@ class StereoBackend final : public Backend {
                   frameId_,scene_,boundPipeline_,m.vs,m.ps,m.flags,firstTexture_,tex.width,tex.height,unsigned(tex.format));
         }
         const auto requirement = boundPipeline_ < hudPipeline_.size() ? hudPipeline_[boundPipeline_] : cogboxvr::CanvasInput::None;
-        if (!activeFrame_ || !scene_ || !finalTarget_ || viewport_.width < 320 || viewport_.height < 180) return {nullptr};
+        if (!activeFrame_ || !scene_ || !finalTarget_ || viewport_.width < 320 || viewport_.height < 180) {
+            tacComDirection_=false;
+            return {nullptr};
+        }
+        const bool tacComName=boundPipeline_<canvasPrograms_.size() && canvasPrograms_[boundPipeline_].tacComName;
+        tacComDirection_=gears3_ && cogboxvr::TacComDirectionDraw(tacComDirection_,requirement,boundHudTexture_,elements,tacComName);
         const bool firstMenuColor = requirement == cogboxvr::CanvasInput::Gears3MenuColor && menuColorFrame_ != frameId_;
         if (firstMenuColor) menuColorFrame_ = frameId_;
-        if (!cogboxvr::HudDraw(requirement,boundHudTexture_,elements,firstMenuColor)) return {nullptr};
+        if (requirement==cogboxvr::CanvasInput::ActiveRounds) {
+            TextureDesc atlas{};
+            if (!l_->TextureInfo(firstTexture_,atlas) || !cogboxvr::ActiveRoundsDraw(atlas,elements)) return {nullptr};
+        } else if (!cogboxvr::HudDraw(requirement,boundHudTexture_,elements,firstMenuColor)) return {nullptr};
         const bool log = traceHud_ && (!lastHudLog_ || frameId_ >= lastHudLog_+30);
         const auto& program=canvasPrograms_[boundPipeline_];
+        if (program.basicArt && elements==24 && firstTexture_<dotTextures_.size() &&
+            dotTextures_[firstTexture_]==DotTexture::Hammerburst) sawHammerburstArt_=true;
         const uint32_t pos=uint32_t(std::max(0,program.position))*16;
         const uint32_t end=pos+sizeof(cogboxvr::CanvasMatrix);
         cogboxvr::CanvasCoordinates canvas;
@@ -304,26 +580,48 @@ class StereoBackend final : public Backend {
             canvas.read(vs_.data()+pos,hudSystem_.data())) {
             const float aspect=viewport_.width/viewport_.height;
             bool aim=false;
-            auto dot=cogboxvr::DotArt::None;
-            if (program.basicArt && boundHudTexture_==cogboxvr::CanvasInput::SquareBC3 &&
+            bool hammerburstDot=false;
+            if (frameHammerburstSight_ && program.basicArt && elements==6) {
+                TextureDesc dot{};
+                hammerburstDot=l_->TextureInfo(firstTexture_,dot) && dot.width==16 && dot.height==16 && dot.format==Format::kBC3;
+            }
+            auto reticleArt=cogboxvr::ReticleArt::Atlas;
+            const bool squareAtlas=boundHudTexture_==cogboxvr::CanvasInput::SquareBC3;
+            const bool gears2Tile=requirement==cogboxvr::CanvasInput::Gears2Canvas && elements==6 &&
+                (squareAtlas || boundHudTexture_==cogboxvr::CanvasInput::SmallSquareBC3);
+            if (program.basicArt && (squareAtlas || gears2Tile || hammerburstDot) &&
                 indicesAvailable && hudSystemBytes_>=22*sizeof(uint32_t)) {
                 if (hudFetch_[1]&0x80000000u) canvasQuads_.directLists(l_->Stats().submits,r_->Stats().submits);
                 const auto art=firstTexture_<dotTextures_.size() ? dotTextures_[firstTexture_] : DotTexture::Other;
                 const bool companion=preceding.frame==frameId_ && preceding.pipeline==boundPipeline_ &&
                     preceding.texture!=firstTexture_;
-                if (elements==6 && art==DotTexture::Verified) dot=cogboxvr::DotArt::Verified;
-                else if (elements==6 && art==DotTexture::Candidate256 && companion) dot=cogboxvr::DotArt::Companion;
+                if (hammerburstDot) reticleArt=cogboxvr::ReticleArt::HammerburstDot;
+                else if (elements==6 && art==DotTexture::Verified) reticleArt=cogboxvr::ReticleArt::VerifiedDot;
+                else if (elements==6 && art==DotTexture::Candidate256 && companion) reticleArt=cogboxvr::ReticleArt::CompanionDot;
+                else if (gears2Tile) reticleArt=cogboxvr::ReticleArt::WholeTile;
                 const auto n=vertexRange ? vertexRange : elements;
-                aim=canvasQuads_.centered(canvas,hudSystem_.data(),hudFetch_[0],hudFetch_[1],indices,n,dot,aspect);
-                if (!aim && dot==cogboxvr::DotArt::Companion)
+                aim=canvasQuads_.centered(canvas,hudSystem_.data(),hudFetch_[0],hudFetch_[1],indices,n,reticleArt,aspect);
+                if (!aim && squareAtlas && (reticleArt==cogboxvr::ReticleArt::CompanionDot ||
+                                            reticleArt==cogboxvr::ReticleArt::WholeTile))
                     aim=canvasQuads_.centered(canvas,hudSystem_.data(),hudFetch_[0],hudFetch_[1],indices,n);
-                if (aim && elements==24 && art!=DotTexture::Other && program.position==6)
+                if (aim && elements==24 && art!=DotTexture::Other && program.position==6) {
                     precedingReticle_={frameId_,boundPipeline_,firstTexture_};
+                    if (art==DotTexture::Different || art==DotTexture::Verified) sawOtherReticle_=true;
+                }
             }
             if (hudMapFrame_!=frameId_ || hudMapAspect_!=aspect) {
                 for (int ray=0;ray<2;++ray)
                     for (int i=0;i<2;++i) hudMaps_[ray][i]=cogboxvr::MakeHudPlaneMap(eyes_[i],hudScale_,2.f,ray!=0,aspect);
                 hudMapFrame_=frameId_; hudMapAspect_=aspect;
+            }
+            if (tacComDirection_ && tacComFrame_!=frameId_) {
+                for (int i=0;i<2;++i)
+                    tacComMaps_[i]=cogboxvr::TacComDirectionMap(eyes_[i],coverage_.sourceHorizontalDegrees,
+                                                               coverage_.sourceVerticalDegrees);
+                if (traceHud_ && (!tacComFrame_ || frameId_%120==60))
+                    VrLog("Gears 3 Tac-Com bearing frame=%llu pipe=%u c%d gameFov=%.2f,%.2f",frameId_,boundPipeline_,
+                          program.position,coverage_.sourceHorizontalDegrees,coverage_.sourceVerticalDegrees);
+                tacComFrame_=frameId_;
             }
             const auto flags=hudSystem_[0];
             for (int i=0;i<2;++i) {
@@ -336,7 +634,7 @@ class StereoBackend final : public Backend {
                     backend->SetConstants(ShaderStage::kVertex,kCbSystem,hudSystem_.data(),hudSystemBytes_);
                     hudSystem_[0]=flags;
                 }
-                const auto& map=hudMaps_[aim?1:0][i];
+                const auto& map=tacComDirection_ ? tacComMaps_[i] : hudMaps_[aim?1:0][i];
                 const auto matrix=canvas.project(map);
                 std::array<uint8_t,10*16> prefix{}; // highest known position matrix is c6..c9
                 std::memcpy(prefix.data(),vs_.data(),pos);
@@ -344,10 +642,10 @@ class StereoBackend final : public Backend {
                 backend->SetConstantsSplit(ShaderStage::kVertex,kCbFloat,prefix.data(),end,vs_.data()+end,uint32_t(vs_.size()-end));
                 backend->SetScissor(cogboxvr::HudPlaneClip(map,viewport_,scissor_));
             }
-            const bool logDot=dot!=cogboxvr::DotArt::None && traceHud_ && (!lastDotLog_ || frameId_>=lastDotLog_+60);
+            const bool logDot=aim && reticleArt!=cogboxvr::ReticleArt::Atlas && traceHud_ && (!lastDotLog_ || frameId_>=lastDotLog_+60);
             if (log || logDot || (aim && traceHud_ && (!lastAimPlaneLog_ || frameId_>=lastAimPlaneLog_+60))) {
                 VrLog("Gameplay Canvas plane frame=%llu pipe=%u c%d scale=%.3f aimRay=%d flags=%X indices=%u dotArt=%u",
-                      frameId_,boundPipeline_,program.position,hudScale_,aim,flags,elements,unsigned(dot));
+                      frameId_,boundPipeline_,program.position,hudScale_,aim,flags,elements,unsigned(reticleArt));
                 lastHudLog_=frameId_;
                 if (aim) lastAimPlaneLog_=frameId_;
                 if (logDot) lastDotLog_=frameId_;
@@ -452,8 +750,8 @@ class StereoBackend final : public Backend {
         return id;
     }
 public:
-    StereoBackend(std::unique_ptr<Backend> left, std::unique_ptr<Backend> right)
-        : l_(std::move(left)), r_(std::move(right)) {}
+    StereoBackend(std::unique_ptr<Backend> left, std::unique_ptr<Backend> right,bool gears3)
+        : l_(std::move(left)), r_(std::move(right)), gears3_(gears3) {}
     ~StereoBackend() override { VrShutdown(); }
     bool Init(const BackendOptions& opt, std::string& why) override {
         if (!opt.external_device || !opt.external_queue || opt.vulkan_external) {
@@ -573,6 +871,10 @@ public:
         if (a && (s == ShaderStage::kVertex || s == ShaderStage::kPixel)) {
             if (shaderIds_.size() <= a) shaderIds_.resize(size_t(a)+1);
             shaderIds_[a] = cogboxvr::HudShaderId(code,n);
+            if (gears3_ && s==ShaderStage::kPixel) {
+                if (materialShaderRows_.size()<=a) materialShaderRows_.resize(size_t(a)+1);
+                materialShaderRows_[a]=cogboxvr::MaterialProjectionRow(code,n);
+            }
         }
         return a ? shaders_.associate(a,r_->CreateShader(s,code,n)) : 0;
     }
@@ -604,11 +906,38 @@ public:
             if (hudPipeline_.size() <= h) hudPipeline_.resize(size_t(h)+1);
             const uint64_t vs = d.vs < shaderIds_.size() ? shaderIds_[d.vs] : 0;
             const uint64_t ps = d.ps < shaderIds_.size() ? shaderIds_[d.ps] : 0;
-            hudPipeline_[h] = cogboxvr::HudPipelineInput(d,vs,ps);
+            if (gears3_ && d.color_count==1 && d.color_formats[0]==Format::kR16G16Float &&
+                d.color_write_masks[0] && !d.color_blend[0].enable) {
+                const auto pass=cogboxvr::IsAoHistoryShader(vs,ps) ? AoPass::History :
+                    cogboxvr::IsAoSpatialShader(vs,ps) ? AoPass::Spatial : AoPass::None;
+                if (pass!=AoPass::None) {
+                    if (aoPipelines_.size()<=h) aoPipelines_.resize(size_t(h)+1);
+                    aoPipelines_[h]=pass;
+                }
+            }
+            if (gears3_ && d.color_count==1 && d.color_write_masks[0]) {
+                const auto pass=cogboxvr::DirectionalLightShaft(vs,ps);
+                if (pass!=cogboxvr::LightShaftPass::None) {
+                    if (shaftPipelines_.size()<=h) shaftPipelines_.resize(size_t(h)+1);
+                    shaftPipelines_[h]=pass;
+                }
+            }
+            if (gears3_ && d.color_count && d.color_write_masks[0] && d.ps<materialShaderRows_.size() &&
+                materialShaderRows_[d.ps]) {
+                if (materialPipelineRows_.size()<=h) materialPipelineRows_.resize(size_t(h)+1);
+                materialPipelineRows_[h]=materialShaderRows_[d.ps];
+                if (traceHud_ && materialLogged_.size()<=h) materialLogged_.resize(size_t(h)+1);
+            }
+            if (gears3_ && cogboxvr::IsLightVolumeVertexShader(vs) && d.color_count && d.color_write_masks[0]) {
+                if (shadowLayouts_.size()<=h) shadowLayouts_.resize(size_t(h)+1);
+                shadowLayouts_[h]=cogboxvr::ShadowReceiverLayout(ps);
+            }
+            hudPipeline_[h] = cogboxvr::HudPipelineInput(d,vs,ps,gears3_);
             if (canvasPrograms_.size()<=h) canvasPrograms_.resize(size_t(h)+1);
             canvasPrograms_[h]={cogboxvr::CanvasPositionRegister(vs),
                 hudPipeline_[h]==cogboxvr::CanvasInput::Gears2Canvas ||
-                (vs==0x2353936a9bc318b7 && hudPipeline_[h]==cogboxvr::CanvasInput::Unrestricted)};
+                (vs==0x2353936a9bc318b7 && hudPipeline_[h]==cogboxvr::CanvasInput::Unrestricted),
+                gears3_ && vs==0x2353936a9bc318b7 && hudPipeline_[h]==cogboxvr::CanvasInput::GlyphPage};
             if (scopeOverlayPipelines_.size()<=h) scopeOverlayPipelines_.resize(size_t(h)+1);
             const auto& blend=d.color_blend[0];
             const bool additive=d.color_count==1 && blend.enable && blend.op==BlendOp::kAdd &&
@@ -662,7 +991,10 @@ public:
         canvasQuads_.upload(false,addr,src,len);
         if (dotGuestAddress_!=UINT32_MAX && uint64_t(addr)<uint64_t(dotGuestAddress_)+65536 &&
             uint64_t(dotGuestAddress_)<uint64_t(addr)+len) dotGuestAddress_=UINT32_MAX;
+        if (hammerburstGuestAddress_!=UINT32_MAX && uint64_t(addr)<uint64_t(hammerburstGuestAddress_)+65536 &&
+            uint64_t(hammerburstGuestAddress_)<uint64_t(addr)+len) hammerburstGuestAddress_=UINT32_MAX;
         if (len==65536 && cogboxvr::IsLancerDotData(src,len,true)) dotGuestAddress_=addr;
+        if (gears3_ && len==65536 && cogboxvr::HammerburstShoulderArt(src,true)) hammerburstGuestAddress_=addr;
         l_->UploadGuestMemory(addr,src,len); r_->UploadGuestMemory(addr,src,len);
     }
     uint32_t UploadTransient(const void* src, uint32_t bytes) override {
@@ -735,6 +1067,8 @@ public:
         l_->SetPipeline(h); r_->SetPipeline(pipelines_.lookup(h));
     }
     void SetConstants(ShaderStage stage,uint32_t slot,const void* data,uint32_t n) override {
+        if (gears3_ && stage==ShaderStage::kPixel && slot==kCbFloat) rememberPixelFloats(data,n);
+        if (gears3_ && stage==ShaderStage::kPixel && slot==kCbBoolLoop) rememberAttenuationFlag(data,n);
         if (stage==ShaderStage::kVertex) rememberCanvasBank(slot,data,n);
         if (stage==ShaderStage::kPixel && slot==kCbSystem) hudSystemShared_=false;
         if (stage == ShaderStage::kVertex && slot == kCbFloat) {
@@ -749,6 +1083,8 @@ public:
     }
     void SetConstantsSplit(ShaderStage stage,uint32_t slot,const void* a,uint32_t an,
                            const void* b,uint32_t bn) override {
+        if (gears3_ && stage==ShaderStage::kPixel && slot==kCbFloat) rememberPixelFloats(a,an,b,bn);
+        if (gears3_ && stage==ShaderStage::kPixel && slot==kCbBoolLoop) rememberAttenuationFlag(a,an,b,bn);
         if (stage==ShaderStage::kVertex) rememberCanvasBank(slot,a,an,b,bn);
         if (stage==ShaderStage::kPixel && slot==kCbSystem) hudSystemShared_=false;
         if (stage != ShaderStage::kVertex || slot != kCbFloat) {
@@ -763,6 +1099,7 @@ public:
     }
     void SetConstantsBoth(uint32_t slot,const void* data,uint32_t n) override {
         if (slot == kCbFloat) { Backend::SetConstantsBoth(slot,data,n); return; }
+        if (gears3_ && slot==kCbBoolLoop) rememberAttenuationFlag(data,n);
         rememberCanvasBank(slot,data,n);
         if (slot==kCbSystem) hudSystemShared_=true;
         l_->SetConstantsBoth(slot,data,n); r_->SetConstantsBoth(slot,data,n);
@@ -798,18 +1135,23 @@ public:
     }
     void UploadTexture(TextureHandle t,uint32_t mip,uint32_t layer,const void* data,uint32_t bytes,
                        uint32_t rows,uint32_t slices) override {
-        if (!mip && !layer && t<dotTextures_.size() && dotTextures_[t]!=DotTexture::Other)
-            dotTextures_[t]=(bytes==1024 && rows==64 && slices==1)
-                ? (cogboxvr::IsLancerDotData(data,65536,false) ? DotTexture::Verified : DotTexture::Different)
-                : DotTexture::Candidate256;
+        if (!mip && !layer && t<dotTextures_.size() && dotTextures_[t]!=DotTexture::Other) {
+            auto art=DotTexture::Candidate256;
+            if (bytes==1024 && rows==64 && slices==1) {
+                art=DotTexture::Different;
+                if (cogboxvr::IsLancerDotData(data,65536,false)) art=DotTexture::Verified;
+                else if (gears3_ && cogboxvr::HammerburstShoulderArt(data,false)) art=DotTexture::Hammerburst;
+            }
+            dotTextures_[t]=art;
+        }
         l_->UploadTexture(t,mip,layer,data,bytes,rows,slices);
         r_->UploadTexture(textures_.lookup(t),mip,layer,data,bytes,rows,slices);
     }
     void Draw(uint32_t n) override { auto raster=prepareDraw(n); l_->Draw(n); r_->Draw(n); }
-    void DrawIndexed(const uint32_t* p,uint32_t n) override { auto raster=prepareDraw(n,IsScopeMesh(p,n),p,p!=nullptr); l_->DrawIndexed(p,n); r_->DrawIndexed(p,n); }
+    void DrawIndexed(const uint32_t* p,uint32_t n) override { auto raster=prepareDraw(n,IdentifySightMesh(p,n,gears3_),p,p!=nullptr); l_->DrawIndexed(p,n); r_->DrawIndexed(p,n); }
     uint64_t DrawIndexedKeep(const uint32_t* p,uint32_t n) override {
         if (!indexRing_) { DrawIndexed(p,n); return UINT64_MAX; }
-        auto raster=prepareDraw(n,IsScopeMesh(p,n),p,p!=nullptr);
+        auto raster=prepareDraw(n,IdentifySightMesh(p,n,gears3_),p,p!=nullptr);
         const auto left=l_->DrawIndexedKeep(p,n);
         const auto right=r_->DrawIndexedKeep(p,n);
         return indexRing_->remember(p,n,left,right,l_->Stats().submits,r_->Stats().submits);
@@ -820,11 +1162,13 @@ public:
         const auto right=r_->Stats().submits;
         if (!indexRing_->valid(token,n,left.submits,right) || statsFor(left,right).submits!=list) return false;
         const auto* indices=indexRing_->data(token);
-        auto raster=prepareDraw(n,IsScopeMesh(indices,n),indices);
+        auto raster=prepareDraw(n,IdentifySightMesh(indices,n,gears3_),indices);
         indexRing_->draw(*l_,*r_,token);
         return true;
     }
     void NextFrame() override {
+        if (gears3_) aoHistory_.nextFrame();
+        shaftExtracted_=false;
         if (indexRing_ && frameId_%240==0)
             VrLog("Stereo index ring frame=%llu kept=%llu reused=%llu fallbackEyes=%llu copiedKB=%llu full=%llu",
                   frameId_,indexRing_->kept,indexRing_->reused,indexRing_->fallbackEyes,
@@ -832,8 +1176,13 @@ public:
         if (activeFrame_) VrCancelFrame();
         triedFrame_ = activeFrame_ = scene_ = camera_ = outputReleased_ = false;
         scopeEvidence_.nextFrame();
+        const bool verified=sawHammerburstSight_ || (sawNearHammerburst_ && sawHammerburstArt_);
+        hammerburstAim_.next(geometryDraws_!=0,verified,sawOtherReticle_ && !verified,frameFocal_,wideReference_,sawHeldHammerburst_);
+        sawHammerburstSight_=sawHeldHammerburst_=sawNearHammerburst_=sawHammerburstArt_=sawOtherReticle_=false;
+        frameHammerburstSight_=false;
         canvasQuads_.clear();
         bankDirty_ = true; geometryDraws_ = 0; frameOptical_ = false; ++frameId_;
+        tacComDirection_=false;
         desktop_.Reset();
         l_->NextFrame(); r_->NextFrame();
     }
@@ -842,9 +1191,10 @@ public:
         if (!l) return 0;
         auto r = r_->CreateIndexBuffer(a,n);
         if (!r) { l_->ReleaseIndexBuffer(l); return 0; }
-        if (IsScopeMesh(a,n)) {
+        const auto mesh=IdentifySightMesh(a,n,gears3_);
+        if (mesh!=SightMesh::None) {
             if (scopeIndices_.size()<=l) scopeIndices_.resize(size_t(l)+1);
-            scopeIndices_[l]=1;
+            scopeIndices_[l]=static_cast<uint8_t>(mesh);
         }
         if (a && n>=3 && n<=96) {
             uint32_t used=0;
@@ -865,7 +1215,8 @@ public:
     }
     void DrawIndexedBuffer(BufferHandle h,uint32_t n) override {
         const auto range=h<canvasIndexRanges_.size() ? canvasIndexRanges_[h] : CanvasIndexRange{};
-        auto raster=prepareDraw(n,h<scopeIndices_.size() && scopeIndices_[h],nullptr,range.count==n,range.vertices);
+        const auto mesh=h<scopeIndices_.size() ? static_cast<SightMesh>(scopeIndices_[h]) : SightMesh::None;
+        auto raster=prepareDraw(n,mesh,nullptr,range.count==n,range.vertices);
         l_->DrawIndexedBuffer(h,n); r_->DrawIndexedBuffer(indices_.lookup(h),n);
     }
     // The game sees one set of CPU-visible feedback (queries, memexports and
@@ -878,9 +1229,12 @@ public:
     void Dispatch(PipelineHandle pipeline,const ComputeBindings& in,uint32_t x,uint32_t y,uint32_t z) override {
         if (in.scratch_u0) {
             const auto& k=in.constants;
-            scratchContainsDot_=dotGuestAddress_!=UINT32_MAX && in.guest_t3 && in.constant_count==12 &&
-                x==8 && y==8 && z==1 && k[0]==dotGuestAddress_ && k[1]==64 && !k[2] && !k[3] &&
-                k[4]==64 && k[5]==64 && k[6]==4 && k[7]==1 && k[8]==1 && k[9]==1024;
+            scratchArt_=DotTexture::Candidate256;
+            if (in.guest_t3 && in.constant_count==12 && x==8 && y==8 && z==1 && k[1]==64 && !k[2] && !k[3] &&
+                k[4]==64 && k[5]==64 && k[6]==4 && k[7]==1 && k[8]==1 && k[9]==1024) {
+                if (k[0]==dotGuestAddress_ && dotGuestAddress_!=UINT32_MAX) scratchArt_=DotTexture::Verified;
+                if (k[0]==hammerburstGuestAddress_ && hammerburstGuestAddress_!=UINT32_MAX) scratchArt_=DotTexture::Hammerburst;
+            }
         }
         ComputeBindings b = in;
         for (auto& t : b.srv) t = textures_.lookup(t);
@@ -904,7 +1258,7 @@ public:
     ReadbackHandle ReadbackTexture(TextureHandle t,const Rect& rect) override { return l_->ReadbackTexture(t,rect); }
     ReadbackHandle ReadbackGuest(uint32_t address,uint32_t size) override { return l_->ReadbackGuest(address,size); }
     bool PrepareScratchFor(TextureHandle t,uint32_t mip,uint32_t layer,uint32_t& pitch,uint32_t& rows) override {
-        scratchContainsDot_=false;
+        scratchArt_=DotTexture::Candidate256;
         uint32_t rp{},rr{};
         const bool a = l_->PrepareScratchFor(t,mip,layer,pitch,rows);
         const bool b = r_->PrepareScratchFor(textures_.lookup(t),mip,layer,rp,rr);
@@ -912,8 +1266,8 @@ public:
     }
     void CopyScratchToTexture(TextureHandle t,uint32_t mip,uint32_t layer) override {
         if (!mip && !layer && t<dotTextures_.size() && dotTextures_[t]!=DotTexture::Other)
-            dotTextures_[t]=scratchContainsDot_ ? DotTexture::Verified : DotTexture::Candidate256;
-        scratchContainsDot_=false;
+            dotTextures_[t]=scratchArt_;
+        scratchArt_=DotTexture::Candidate256;
         l_->CopyScratchToTexture(t,mip,layer); r_->CopyScratchToTexture(textures_.lookup(t),mip,layer);
     }
     uint64_t TextureLoadDrops() const override { return l_->TextureLoadDrops()+r_->TextureLoadDrops(); }
@@ -981,9 +1335,9 @@ private:
 }
 
 std::unique_ptr<xenos::renderer::gpu::Backend> MakeStereoBackend(std::unique_ptr<Backend> left,
-                                                                 std::unique_ptr<Backend> right) {
+                                                                 std::unique_ptr<Backend> right,bool gears3) {
     if (!left || !right) return {};
-    return WithDualOutputResolve(std::make_unique<StereoBackend>(std::move(left),std::move(right)));
+    return WithDualOutputResolve(std::make_unique<StereoBackend>(std::move(left),std::move(right),gears3));
 }
 
 

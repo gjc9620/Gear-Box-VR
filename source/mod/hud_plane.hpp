@@ -13,19 +13,13 @@ struct HudPlaneMap {
     float row[3][3]{};
 };
 
-inline HudPlaneMap MakeHudPlaneMap(const VrEye& eye, float scale, float depthMeters,
-                                   bool aimRay, float aspect) {
+inline HudPlaneMap ProjectHudPlane(const VrEye& eye,float halfWidth,float halfHeight,float depthMeters,bool aimRay) {
     const auto& q = eye.pose.orientation;
     const auto& f = eye.fov;
     const float l = std::tan(f.angleLeft), r = std::tan(f.angleRight);
     const float b = std::tan(f.angleDown), t = std::tan(f.angleUp);
     HudPlaneMap map{};
-    if (!(depthMeters > 0 && scale > 0 && aspect > 0 && r > l && t > b)) return map;
-    // At the default HUD size its outer corners span about +/-22 degrees
-    // horizontally and +/-13 vertically for the native 16:9 canvas.
-    constexpr float tan30 = .5773502692f;
-    const float halfWidth = depthMeters * scale * tan30;
-    const float halfHeight = halfWidth / aspect;
+    if (!(depthMeters > 0 && halfWidth > 0 && halfHeight > 0 && r > l && t > b)) return map;
     const auto& p = eye.pose.position;
     // GameCameraEye includes the third-person dolly. The same dolly applies to
     // the UI plane and cancels out here. Tracked translations, including IPD,
@@ -46,6 +40,22 @@ inline HudPlaneMap MakeHudPlaneMap(const VrEye& eye, float scale, float depthMet
         map.row[2][col] = ew;
     }
     return map;
+}
+
+inline HudPlaneMap MakeHudPlaneMap(const VrEye& eye,float scale,float depthMeters,bool aimRay,float aspect) {
+    if (!(aspect>0)) return {};
+    // The default HUD spans about +/-22 degrees horizontally and +/-13 vertically.
+    const float halfWidth=depthMeters*scale*.5773502692f;
+    return ProjectHudPlane(eye,halfWidth,halfWidth/aspect,depthMeters,aimRay);
+}
+
+inline HudPlaneMap TacComDirectionMap(const VrEye& eye,float horizontalDegrees,float verticalDegrees) {
+    // TU6 provides orthographic Canvas coordinates, with no target distance.
+    // Reconstruct the original game-camera ray from its current perspective
+    // FOV. HUDScale, the third-person dolly and IPD must not shift that bearing.
+    if (!(horizontalDegrees>0 && horizontalDegrees<180 && verticalDegrees>0 && verticalDegrees<180)) return {};
+    constexpr float halfRadians=0.00872664626f;
+    return ProjectHudPlane(eye,std::tan(horizontalDegrees*halfRadians),std::tan(verticalDegrees*halfRadians),1.f,true);
 }
 
 inline xenos::renderer::gpu::Rect HudPlaneClip(const HudPlaneMap& map,

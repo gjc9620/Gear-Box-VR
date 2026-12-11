@@ -21,7 +21,7 @@ VrEye GameCameraEye(const XrView& view, const XrVector3f& origin, float yaw, flo
 
 // Camera-relative game coordinates first go through the original orthonormal
 // game view. Recentered OpenXR has right +X, up +Y, and forward -Z.
-bool CameraTransform(const float in[16], const VrEye& eye, float out[16], bool* optical, bool allowOptic) {
+bool CameraTransform(const float in[16], const VrEye& eye, float out[16], bool* optical, bool allowOptic,float ironSightScale,float nativeCameraWeight) {
     if (optical) *optical = false;
     for (unsigned i = 0; i < 16; ++i) if (!std::isfinite(in[i])) return false;
     const auto dot = [&](int a, int b) {
@@ -80,10 +80,14 @@ bool CameraTransform(const float in[16], const VrEye& eye, float out[16], bool* 
     const float U[] = {2*(q.x*q.y-q.w*q.z), 1-2*(q.x*q.x+q.z*q.z), 2*(q.y*q.z+q.w*q.x)};
     const float Z[] = {2*(q.x*q.z+q.w*q.y), 2*(q.y*q.z-q.w*q.x), 1-2*(q.x*q.x+q.y*q.y)};
 
+    const float zoom=ironSightScale>0 ? ironSightScale : 1.f;
+    // The game already placed the camera at the iron sight. Keep physical
+    // headset translation and IPD, cancelling only the third-person advance.
+    const float eyeZ=p.z+(ironSightScale>0 ? nativeCameraWeight*eye.forwardMeters : 0.f);
     for (unsigned i = 0; i < 16; i += 4) {
-        const float x = in[i]/xScale - (i == 12 ? p.x*unitsPerMetre : 0.f);
-        const float y = in[i+1]/yScale - (i == 12 ? p.y*unitsPerMetre : 0.f);
-        const float z = -in[i+3]/wScale - (i == 12 ? p.z*unitsPerMetre : 0.f);
+        const float x = zoom*in[i]/xScale - (i == 12 ? p.x*unitsPerMetre : 0.f);
+        const float y = zoom*in[i+1]/yScale - (i == 12 ? p.y*unitsPerMetre : 0.f);
+        const float z = -in[i+3]/wScale - (i == 12 ? eyeZ*unitsPerMetre : 0.f);
         const float xr = R[0]*x + R[1]*y + R[2]*z;
         const float yr = U[0]*x + U[1]*y + U[2]*z;
         const float w = -(Z[0]*x + Z[1]*y + Z[2]*z) * wScale;
