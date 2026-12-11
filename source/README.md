@@ -22,8 +22,9 @@ The port maps a single guest draw stream onto independent native D3D12 renderers
 
 ## Pinned sources
 
-Public COGBox source tag: https://github.com/Shagg88/COGBox/releases/tag/0.6.9
-Source archive SHA-256: 508B09DE2B8E28632F18E461EBBB982BB40AA814F3E7ADB4D3163E1CCABDF969
+- [Public COGBox source tag 0.6.9](https://gitlab.com/shagg88/cogbox/-/tree/0.6.9)
+- [Official GitLab source archive](https://gitlab.com/api/v4/projects/88718102/packages/generic/cogbox/0.6.9/COGBox-0.6.9-source.7z) SHA-256 `fd059073dd42ae5be3343f03e3236bd55f99c43021e12cde71a1c0d747ab73ac`
+- Pinned commit `43b3a4bb5fca92f0d7dae67d42a06bf5f821e12c`
 Gears2-Native/src/layer0_xenos/include/xenos/renderer/gpu.h SHA-256: 791713D6093B56F58B741A97D5E0B194817DABD4FDDFF477BCF79427E4994D70
 Khronos x64 OpenXR import library SHA-256: 18F49FD920C12020F0DFD293F1BFF93CB0A9709752A67AA8BEDD90BF951F0FFC
 

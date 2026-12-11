@@ -3,29 +3,27 @@ Windows x64 • COGBox 0.6.9 • Direct3D 12 • OpenXR
 
 ENGLISH
 
-The steps below install the downloadable v0.6.0 player ZIP. The newer launcher and renderer can be built from the source repository and installed into that profile. See launcher/README.md in the repository.
+The steps below install the v0.6.2 player ZIP, which includes the updated launcher and renderer. To build from source, see launcher/README.md in the repository.
 
-After upgrading the launcher, open the VR profile's CogBox.exe, select a supported game and choose PLAY VR beside Play. In CogBoxVR.ini, the [VR] setting StickDeadZonePercent is shared by both thumbsticks in all three games. The upgrade adds 3 (3%) if the setting is missing. Use a whole number from 0 to 50. Set it to 0 for no dead zone and restart the game after saving. The upgrade also turns off the roadie-run camera shake in the three games. You can change it in each game's COGBox settings.
+Open the VR profile's CogBox.exe, select a supported game and choose PLAY VR beside Play. The button follows the launcher's interface language. In CogBoxVR.ini, the [VR] setting StickDeadZonePercent is shared by both thumbsticks in all three games. The installer adds 3 (3%) if the setting is missing. Use a whole number from 0 to 50. Set it to 0 for no dead zone and restart the game after saving. New VR installations disable roadie-run camera shake. You can change it in each game's COGBox settings.
 
 With the updated VR renderer, press RB to reload during the campaign. Press RB again as the moving line crosses the narrow white zone for a perfect active reload. The newly loaded rounds pulse in the ammo counter in both eyes. Rounds already in the magazine stay steady.
 
-With the 0.6.1 renderer, look forward and press F8, click both thumbsticks together on one controller, or hold Q and E together with the game window focused. Release one of the buttons before repeating a combination. The campaign HUD and playable dialogue use a plane aligned with the original game camera. PanelDistanceMeters still controls the separate movie and flat menu panel.
+To recenter, look forward and press F8, click both thumbsticks together on one controller, or hold Q and E together with the game window focused. Release one of the buttons before repeating a combination. The campaign HUD and playable dialogue use a plane aligned with the original game camera. PanelDistanceMeters controls the movie and flat menu panel.
 
 Install and play
 
 The adapter attaches to COGBox 0.6.9's native Direct3D 12 backend. If you normally use the standalone Xenia emulator, install COGBox for this VR package. Both the launcher and your matching Xbox 360 game data are required. The mod uses the Microsoft Visual C++ v14 x64 runtime. On a fresh Windows PC, install Microsoft's current x64 redistributable from https://aka.ms/vc14/vc_redist.x64.exe . The mod ZIP includes the OpenXR loader, and your headset software supplies the OpenXR runtime.
 
 1. Download the official COGBox 0.6.9 Windows archive and extract it to a writable folder.
-   GitHub direct download
-   https://github.com/Shagg88/COGBox/releases/download/0.6.9/COGBox-0.6.9.7z
-   Official GitLab mirror
-   https://gitlab.com/api/v4/projects/shagg88%2Fcogbox/packages/generic/cogbox/0.6.9/COGBox-0.6.9.7z
+   Official GitLab download
+   https://gitlab.com/api/v4/projects/88718102/packages/generic/cogbox/0.6.9/COGBox-0.6.9.7z
    SHA-256 of COGBox-0.6.9.7z
    406969262eb8dab3f341ae889074fc549a577b638244c79440fc26f5162f3a89
-2. Open CogBox.exe. Add your own Xbox 360 copy of each game you want to play. Gears 2 and Gears 3 each require their own Title Update 6. Judgment requires its own Title Update 4. You can install any one game or any combination. COGBox accepts an extracted game folder, a disc image, or a Games on Demand copy. The US disc is the reference edition for Gears 2. Close the launcher before installation.
+2. Open the original CogBox.exe. Add your own Xbox 360 copy as a disc image, Games on Demand file, or the complete extracted folder with default.xex at its root. Then add the matching update file. Gears 2 uses the US disc 0.0.0.5 and TU6 0.0.6.5, Gears 3 uses 0.0.0.11 and TU6 0.0.6.11, and Judgment uses 0.0.0.9 and TU4 0.0.4.9. You can install just one game. COGBox places unpacked game data under the original title folder's game/extracted and the imported update in game/update. An extracted folder registered from somewhere else can stay where it is. Close the launcher before installing VR.
 3. Connect the PC VR headset and select its OpenXR runtime in the headset software. The runtime and the game need the same D3D12-capable GPU.
 4. Extract this entire mod ZIP to a separate folder. Double-click Install.cmd and select the official CogBox.exe. You can also drop that executable or its folder onto Install.cmd. The installer detects each ready title and verifies its native files.
-5. Open CogBox-VR-0.6.9 beside your COGBox folder. On first use, open CogBox.exe in this new folder and finish its welcome dialogs. If it offers to prepare shaders, allow time for the first build. Start Gears 2 VR.cmd, Gears 3 VR.cmd or Judgment VR.cmd for the title you installed. Play seated with your regular gamepad or keyboard and mouse. Look forward and press F8 to recenter. Head movement changes the view. Movement and aiming still use the game's controls.
+5. Open CogBox-VR-0.6.9 beside your COGBox folder. On first use, open its CogBox.exe and finish any introductory prompts. Select the title and choose PLAY VR. Gears 2 VR.cmd, Gears 3 VR.cmd and Judgment VR.cmd are also available. Allow time for first-run shader preparation if prompted. Look forward and press F8 to recenter. Play with a regular gamepad or keyboard and mouse. VR motion controllers are unsupported.
 
 Display
 
@@ -65,23 +63,23 @@ Use -Game 2, -Game 3 or -Game Judgment to install a single title. The default in
 
 中文
 
-下方步骤安装可直接下载的 v0.6.0 玩家包。可在此基础上编译并安装更新的启动器和渲染器，具体步骤见仓库里的 launcher/README.md。
+下方步骤安装 v0.6.2 玩家包，包含更新后的启动器和渲染器。如需自行编译，请见仓库里的 launcher/README.md。
 
-升级启动器后，打开 VR 目录里的 CogBox.exe，选中游戏封面，在「开始游戏」旁点「VR玩」。在 CogBoxVR.ini 的 [VR] 中，StickDeadZonePercent 是三作左右摇杆共用的死区。升级时如果没有该设置，会加入 3（3%）。可填 0 到 50 的整数，0 表示无死区，保存后重启游戏。升级也会关闭三作奔跑时的镜头晃动，可以在各作的 COGBox 设置里调回。
+打开 VR 目录里的 CogBox.exe，选中游戏封面，在「开始游戏」旁点「VR玩」。按钮会随启动器的界面语言切换。在 CogBoxVR.ini 的 [VR] 中，StickDeadZonePercent 是三作左右摇杆共用的死区。缺少该设置时，安装器会加入 3（3%）。可填 0 到 50 的整数，0 表示无死区，保存后重启游戏。新安装的 VR 配置会关闭奔跑时的镜头晃动，可以在各作设置里调回。
 
 在战役里按 RB 开始换弹，移动的指针进入白色窄区时再按一次 RB，即可触发完美上弹。新版 VR 会让两眼弹匣里刚补入的子弹闪烁，原有子弹保持常亮。
 
-使用 0.6.1 渲染器时，面向正前方按 F8、同时按下同一手柄的左右摇杆，或在游戏窗口有焦点时同时按住 Q 和 E，即可重置视角。组合键松开其中一个后可再次触发。战斗 HUD 和可操作时的对白投影到随原有游戏相机定位的平面上。过场影片和普通菜单仍使用独立的平面距离设置 PanelDistanceMeters。
+需要回中时，面向正前方按 F8、同时按下同一手柄的左右摇杆，或在游戏窗口有焦点时同时按住 Q 和 E。组合键松开其中一个后可再次触发。战斗 HUD 和可操作时的对白投影到随原有游戏相机定位的平面上。过场影片和普通菜单使用独立的平面距离设置 PanelDistanceMeters。
 
 安装与启动
 
 此模组接入 COGBox 0.6.9 的原生 Direct3D 12 后端。平常使用独立 Xenia 模拟器的玩家需要另装 COGBox，并导入自己拥有的 Xbox 360 游戏及对应更新。全新 Windows 电脑还需安装微软 Visual C++ v14 x64 运行库，可用上方微软直链。压缩包已附 OpenXR 加载器，头显厂商的软件提供 OpenXR 运行时。
 
-1. 从上方 GitHub 官方直链或 GitLab 官方镜像下载 COGBox-0.6.9.7z，核对上方 SHA-256，然后完整解压到可写目录。
-2. 打开 CogBox.exe，导入自己拥有的 Xbox 360 版游戏和对应的标题更新。《战争机器 2》和《战争机器 3》各需要本作的 TU6，《战争机器：审判》需要自己的 TU4。可以只装其中任一作，也可以任选多作。二代的参考版本为美版光盘。导入后关闭启动器。
+1. 从上方的官方 GitLab 直链下载 COGBox-0.6.9.7z，核对 SHA-256，然后完整解压到可写目录。
+2. 打开原版 CogBox.exe，导入自己拥有的 Xbox 360 游戏镜像、数字版文件，或包含 default.xex 的完整解包目录。再单独导入匹配更新。二代以美版 0.0.0.5 和 TU6 0.0.6.5 为参考，三代为 0.0.0.11 和 TU6 0.0.6.11，《审判》为 0.0.0.9 和 TU4 0.0.4.9。可以只装一作。原版启动器会把镜像解包到对应游戏目录的 game/extracted，把更新放到 game/update。已解包的游戏可以登记原有目录，继续留在原地。导入后关闭启动器。
 3. 连接 PC VR 头显，在头显软件内启用其 OpenXR 运行时。游戏和 OpenXR 运行时需要使用同一块支持 Direct3D 12 的显卡。
 4. 将本 Mod 压缩包完整解压到另一目录。双击 Install.cmd，选中官方的 CogBox.exe。也可以把该程序或其所在目录拖到 Install.cmd 上。
-5. 在原 COGBox 旁边找到新建的 CogBox-VR-0.6.9，首次使用先打开该目录里的 CogBox.exe，按屏幕提示完成欢迎界面。若出现预编译着色器提示，请给首次编译留出时间。随后双击已安装游戏对应的 Gears 2 VR.cmd、Gears 3 VR.cmd 或 Judgment VR.cmd。坐姿游玩，面向正前方按 F8 重置视角。使用原有手柄或键鼠控制移动和瞄准，转头和移动头部可调整视角。
+5. 打开原版 COGBox 旁边新建的 CogBox-VR-0.6.9，再打开里面的 CogBox.exe。按提示完成首次设置，选中游戏封面后点「VR玩」。也可以运行 Gears 2 VR.cmd、Gears 3 VR.cmd 或 Judgment VR.cmd。首次预编译着色器可能需要等待。面向正前方按 F8 回中，使用普通手柄或键鼠控制移动和瞄准。
 
 画面与进度
 

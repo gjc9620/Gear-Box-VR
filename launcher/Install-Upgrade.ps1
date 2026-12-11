@@ -48,7 +48,10 @@ foreach ($file in '.cogbox-vr-source-0.6.9', 'CogBox.exe', 'CogBoxVR.ini', 'sett
 
 $copies = [ordered]@{
     'CogBox.exe' = Join-Path $launcherPath 'build/CogBox.exe'
-    'lang/zh-Hans.txt' = Join-Path $launcherPath 'lang/zh-Hans.txt'
+}
+foreach ($culture in 'de', 'es', 'fr', 'hu', 'it', 'ja', 'ko', 'pl', 'pt-BR', 'ru', 'zh-Hans') {
+    $relative = "lang/$culture.txt"
+    $copies[$relative] = Join-Path $launcherPath $relative
 }
 if ($RendererDll) {
     $rendererPath = (Resolve-Path -LiteralPath $RendererDll).ProviderPath
