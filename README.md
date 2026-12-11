@@ -2,9 +2,12 @@
 
 Gear Box VR is an unofficial OpenXR mod for the **COGBox 0.6.9** native Direct3D 12 ports of Gears of War 2, Gears of War 3, and Gears of War: Judgment. It renders both eyes from the same game frame and tracks your head. Play with a regular gamepad or keyboard and mouse. VR motion controllers are unsupported. [简体中文安装说明](#简体中文)
 
-**[Download Gear Box VR v0.6.2](https://github.com/gjc9620/Gear-Box-VR/releases/tag/v0.6.2)** · **[Download the required COGBox 0.6.9 Windows archive from Shagg88's GitLab](https://gitlab.com/api/v4/projects/88718102/packages/generic/cogbox/0.6.9/COGBox-0.6.9.7z)**
+**[Download both Windows packages from the Gear Box VR v0.6.2 release](https://github.com/gjc9620/Gear-Box-VR/releases/tag/v0.6.2)**
 
-The former COGBox GitHub repository and its 0.6.9 download currently return 404. [The upstream project now releases on GitLab](https://gitlab.com/shagg88/cogbox/-/releases/0.7.5.2). [Shagg88's 0.6.9 release page](https://gitlab.com/shagg88/cogbox/-/releases/0.6.9) still provides the exact Windows build needed by Gear Box VR. The VR installer verifies the original files. Keep a separate 0.6.9 folder if you use a newer COGBox release as well.
+- **[Original COGBox 0.6.9](https://github.com/gjc9620/Gear-Box-VR/releases/download/v0.6.2/COGBox-0.6.9.7z)** is a byte-for-byte mirror of [Shagg88's GitLab archive](https://gitlab.com/api/v4/projects/88718102/packages/generic/cogbox/0.6.9/COGBox-0.6.9.7z).
+- **[Gear Box VR v0.6.2 player ZIP](https://github.com/gjc9620/Gear-Box-VR/releases/download/v0.6.2/CogBoxVR-0.6.2-Gears2-Gears3-Judgment-COGBox-0.6.9.zip)** contains the modified launcher, renderer, and installer.
+
+Keep both files for offline reinstallation. The installer verifies the original 0.6.9 files and runs locally. Keep 0.6.9 in its own folder if you use a newer COGBox version.
 
 ## What you need
 
@@ -36,15 +39,18 @@ v0.6.2 includes the multilingual VR launch button, the Gears 3 shadow and sunlig
 
 [Player guide](docs/PLAYER-GUIDE.txt) · [Renderer build instructions](source/README.md) · [Launcher build instructions](launcher/README.md) · [Releases and checksums](https://github.com/gjc9620/Gear-Box-VR/releases)
 
-COGBox is a separate project by Shagg88 and contributors. This release includes the VR components, their installer and a modified launcher. Download the base COGBox archive from Shagg88's GitLab. Supply your own game and matching update. Licences and notices accompany the release.
+COGBox is a separate project by Shagg88 and contributors. The original archive keeps its bundled licences and notices. The release page also lists source materials and checksums. Supply your own game and matching title update.
 
 ## 简体中文
 
 Gear Box VR 是适用于 **COGBox 0.6.9** 的非官方 PC VR 模组，支持《战争机器 2》《战争机器 3》和《战争机器：审判》的战役。左右眼各自渲染同一个游戏帧，并支持 OpenXR 头部追踪。移动和瞄准用普通手柄或键鼠，暂不支持 VR 体感控制器。
 
-**[下载 Gear Box VR v0.6.2 玩家包](https://github.com/gjc9620/Gear-Box-VR/releases/tag/v0.6.2)** · **[从 Shagg88 的 GitLab 下载必需的 COGBox 0.6.9 Windows 原版](https://gitlab.com/api/v4/projects/88718102/packages/generic/cogbox/0.6.9/COGBox-0.6.9.7z)**
+**[到 Gear Box VR v0.6.2 发布页下载两个 Windows 安装包](https://github.com/gjc9620/Gear-Box-VR/releases/tag/v0.6.2)**
 
-原 COGBox GitHub 仓库和 0.6.9 下载地址目前都返回 404。[上游项目继续在 GitLab 发布](https://gitlab.com/shagg88/cogbox/-/releases/0.7.5.2)，[作者的 GitLab 0.6.9 发布页](https://gitlab.com/shagg88/cogbox/-/releases/0.6.9)仍可用。安装器会核对 **Windows 版 0.6.9** 的原版文件。电脑上已有更新版 COGBox 时，请把 0.6.9 解压到单独的目录供 VR 使用。
+- **[COGBox 0.6.9 原版](https://github.com/gjc9620/Gear-Box-VR/releases/download/v0.6.2/COGBox-0.6.9.7z)** 与 [Shagg88 在 GitLab 发布的 Windows 原包](https://gitlab.com/api/v4/projects/88718102/packages/generic/cogbox/0.6.9/COGBox-0.6.9.7z)逐字节相同。
+- **[Gear Box VR v0.6.2 玩家包](https://github.com/gjc9620/Gear-Box-VR/releases/download/v0.6.2/CogBoxVR-0.6.2-Gears2-Gears3-Judgment-COGBox-0.6.9.zip)** 包含改版启动器、VR 渲染器和安装器。
+
+同时保存这两个文件，日后就能在本地重新安装启动器和 VR 模组。安装器会校验 0.6.9 的原版文件。电脑上已有更新版 COGBox 时，请给 0.6.9 单独留一个目录。
 
 ### 需要准备什么
 
