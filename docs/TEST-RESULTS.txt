@@ -1,3 +1,9 @@
+Player campaign completion / 玩家战役通关
+
+On 2026-12-14, the player reported completing the campaigns of Gears of War 2, Gears of War 3 and Gears of War: Judgment in their local Gear Box VR installation without encountering any issues. The installed launcher and the Gears 2 and Judgment renderers differed from the binaries in the public v0.6.2 ZIP.
+
+2026 年 12 月 14 日，玩家反馈在本机 Gear Box VR 安装中通关了《战争机器 2》《战争机器 3》和《战争机器：审判》的战役，游玩过程中未遇到问题。本机启动器以及二代和《审判》的渲染器与公开 v0.6.2 玩家包中的二进制版本有差异。
+
 Current source upgrade / 最新源码升级
 
 Gears 3 shadows moving with the headset / 三代转头时滑动的阴影
@@ -28,9 +34,9 @@ With identical game data, save, poses and Ultra settings, the wall's mean absolu
 
 Gears 3 chapter-entry checks / 三代章节入口验证
 
-The 30A9 shadow-validation build was loaded by the actual TU6 game on the RTX 5090 with simulated OpenXR poses. All 31 retail chapter entries showed real-time stereoscopic output. The matrix captured eight same-game-frame pairs per entry (248 pairs at 6236 × 5008 per eye) with 12° left and right yaw, 16 cm left and right translation, and a return to neutral. The batch directly used PCSS Ultra, XeGTAO Ultra and SSIL for 25 entries. Six used the existing quality configuration, with a separate matched Ultra comparison in the Warehouse. Scripted input confirmed right-stick camera response in 19 chapters, including a follow-up in Shattered Paradise after skipping the opening cinematic. In that scene, LB also opened the tactical overlay in both eyes. In the Chapter 14 transition, the same brief fade to black appeared in both eyes on the earlier and installed renderers. Both resumed live rendering. These samples cover chapter openings and selected transitions. They do not establish full campaign completion.
+The 30A9 shadow-validation build was loaded by the actual TU6 game on the RTX 5090 with simulated OpenXR poses. All 31 retail chapter entries showed real-time stereoscopic output. The matrix captured eight same-game-frame pairs per entry (248 pairs at 6236 × 5008 per eye) with 12° left and right yaw, 16 cm left and right translation, and a return to neutral. The batch directly used PCSS Ultra, XeGTAO Ultra and SSIL for 25 entries. Six used the existing quality configuration, with a separate matched Ultra comparison in the Warehouse. Scripted input confirmed right-stick camera response in 19 chapters, including a follow-up in Shattered Paradise after skipping the opening cinematic. In that scene, LB also opened the tactical overlay in both eyes. In the Chapter 14 transition, the same brief fade to black appeared in both eyes on the earlier and installed renderers. Both resumed live rendering. These automated samples cover chapter openings and selected transitions. The player's full campaign completion is recorded above.
 
-在 RTX 5090 上运行三代 TU6 的真实游戏，并用 OpenXR 模拟头显动作。31 个零售版章节入口均有实时立体输出，每章采集 8 对同帧双眼画面，共 248 对，每眼 6236 × 5008。覆盖左右转头各 12°、侧移各 16 厘米和回正。25 个入口明确启用了 PCSS Ultra、XeGTAO Ultra 和 SSIL，另 6 个沿用测试配置，仓库单独做了同等 Ultra 画质的前后对照。19 个章节确认收到右摇杆后的相机转动，包含破碎天堂跳过开场后的补测。该处按 LB 时两眼都显示了战术界面。第 14 章过渡中的短暂淡出在两个版本上都出现，随后两眼恢复实时画面。测试覆盖章节开头和所选过渡。完整战役通关尚未验证。
+在 RTX 5090 上运行三代 TU6 的真实游戏，并用 OpenXR 模拟头显动作。31 个零售版章节入口均有实时立体输出，每章采集 8 对同帧双眼画面，共 248 对，每眼 6236 × 5008。覆盖左右转头各 12°、侧移各 16 厘米和回正。25 个入口明确启用了 PCSS Ultra、XeGTAO Ultra 和 SSIL，另 6 个沿用测试配置，仓库单独做了同等 Ultra 画质的前后对照。19 个章节确认收到右摇杆后的相机转动，包含破碎天堂跳过开场后的补测。该处按 LB 时两眼都显示了战术界面。第 14 章过渡中的短暂淡出在两个版本上都出现，随后两眼恢复实时画面。这轮自动测试覆盖章节开头和所选过渡。完整战役的玩家通关反馈见上方。
 
 The renderer now computes projected-light texture coordinates from the depth and view of the eye being drawn. The light-volume shader family includes 17 guest materials. Their projection matrices start at different constant registers, and three also reconstruct a separate position for attenuation. In a CPU replay of the projected-light shaders seen during the Warehouse and Stadium session, a fixed surface point was tested under lateral movement of 18 cm, yaw of 15 degrees and combined motion. On a 512-texel test pattern, the previous median displacement ranged from 11.59 to 22.79 texels. The maximum corrected error was below 0.0003 texel. These values measure shader sampling on a constructed surface.
 
