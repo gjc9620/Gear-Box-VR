@@ -9,6 +9,8 @@ Gear Box VR is an unofficial OpenXR mod for the **COGBox 0.6.9** native Direct3D
 
 Keep both files for offline reinstallation. The installer verifies the original 0.6.9 files and runs locally. Keep 0.6.9 in its own folder if you use a newer COGBox version.
 
+**Playing the first Gears of War in VR.** Our separate **GearsVR** mod supports the Steam version of the PC remaster, **Gears of War: Reloaded**. Play with a standard gamepad or keyboard and mouse. The current release has no 6DoF motion-controller aiming or physical reloading. [Download GearsVR](https://github.com/gjc9620/gears-vr/releases/latest)
+
 ## What you need
 
 - 64-bit Windows 10 or 11, an AVX2-capable CPU, a Direct3D 12 GPU with Shader Model 6.5 or later, and a PC VR headset with an active OpenXR runtime. If needed, install the [Microsoft Visual C++ v14 x64 Redistributable](https://aka.ms/vc14/vc_redist.x64.exe).
@@ -51,6 +53,8 @@ Gear Box VR 是适用于 **COGBox 0.6.9** 的非官方 PC VR 模组，支持《�
 - **[Gear Box VR v0.6.2 玩家包](https://github.com/gjc9620/Gear-Box-VR/releases/download/v0.6.2/CogBoxVR-0.6.2-Gears2-Gears3-Judgment-COGBox-0.6.9.zip)** 包含改版启动器、VR 渲染器和安装器。
 
 同时保存这两个文件，日后就能在本地重新安装启动器和 VR 模组。安装器会校验 0.6.9 的原版文件。电脑上已有更新版 COGBox 时，请给 0.6.9 单独留一个目录。
+
+**想玩初代《战争机器》的 VR 版。** 我们的另一个模组 **GearsVR** 适用于 Steam 上的 PC 重制版 **《战争机器：重装上阵》**。游戏使用普通手柄或键鼠操作，当前版本不支持 6DoF 体感持枪、瞄准或装填。[下载 GearsVR](https://github.com/gjc9620/gears-vr/releases/latest)
 
 ### 需要准备什么
 
